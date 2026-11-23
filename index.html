@@ -476,6 +476,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   <div class="wrap" id="pay-bar" hidden><button type="button" class="approve-bar" id="pay-bar-btn" style="background:linear-gradient(100deg,#B8EEFC,#2EC4EE)"></button></div>
   <div class="wrap" id="approve-bar" hidden><button type="button" class="approve-bar" id="approve-bar-btn"></button></div>
   <div class="wrap" id="notes-bar" hidden aria-live="polite"></div>
+  <div class="wrap" id="alerts-fix" hidden aria-live="polite"></div>
 
   <!-- -------- Personal -------- -->
   <main id="personal" class="wrap">
@@ -2823,11 +2824,66 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const j=sub.toJSON();
     return sb.from('push_subscriptions').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,user_agent:navigator.userAgent.slice(0,300),user_id:USER.id},{onConflict:'endpoint'});
   }
-  async function syncAlerts(){ // after sign-in: make sure this phone's subscription belongs to this account
-    if(!USER||!pushSupported()||Notification.permission==='denied') return renderAlerts();
-    const sub=await currentSub(); if(sub){ await savePushSub(sub); pushFlag(sub.endpoint) } renderAlerts();
+  // Alerts set-up version: bump to ask every phone to set alerts up afresh (v2: 23 Nov, Play app needs its own permission)
+  const PUSH_V='2';
+  const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}}, lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+  // A brand-new connection to Google for this phone (old ones can go stale and then nothing arrives)
+  async function freshSub(){
+    const reg=await navigator.serviceWorker.ready;
+    const old=await reg.pushManager.getSubscription(); const oldEp=old?old.endpoint:pushFlag();
+    if(old){try{await old.unsubscribe()}catch(e){}}
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(VAPID_PUBLIC)});
+    const {error}=await savePushSub(sub); if(error) throw error;
+    if(oldEp&&oldEp!==sub.endpoint) await sb.from('push_subscriptions').delete().eq('endpoint',oldEp);
+    pushFlag(sub.endpoint); lsSet('checky.pushRefreshed',String(Date.now()));
+    return sub;
   }
-  async function turnOnAlerts(){
+  async function syncAlerts(){ // after sign-in: make sure this phone's alerts are live and belong to this account
+    if(!USER||!pushSupported()||Notification.permission==='denied'){ renderAlerts(); return renderAlertsFix() }
+    try{
+      const sub=await currentSub();
+      if(Notification.permission==='granted'&&(lsGet('checky.pushv')===PUSH_V||pushFlag())){
+        const age=Date.now()-(+lsGet('checky.pushRefreshed')||0);
+        let onServer=false;
+        if(sub){const {data}=await sb.from('push_subscriptions').select('id').eq('endpoint',sub.endpoint).limit(1); onServer=!!(data&&data.length)}
+        // Google cancelled it, it's missing, or it's a week old: quietly make a new one
+        if(!sub||!onServer||age>7*864e5){ try{await freshSub()}catch(x){ lsSet('checky.pushv',null) } } else { await savePushSub(sub); pushFlag(sub.endpoint) }
+      } else if(sub){ await savePushSub(sub); pushFlag(sub.endpoint) }
+    }catch(e){}
+    renderAlerts(); renderAlertsFix();
+  }
+  // Banner on the home page until this phone has done the new alerts set-up
+  function renderAlertsFix(){
+    const bar=$('#alerts-fix'); if(!bar) return;
+    const snooze=+lsGet('checky.pushSnooze')||0;
+    const show=!!USER&&pushSupported()&&!(onIOS()&&!installedApp())&&lsGet('checky.pushv')!==PUSH_V&&Date.now()>snooze;
+    bar.hidden=!show; if(!show){bar.innerHTML='';return}
+    const blocked=Notification.permission==='denied';
+    bar.innerHTML='<section class="panel chrome rim-blue" style="margin-top:12px" aria-labelledby="h-afix"><div class="panel-head"><h3 id="h-afix">🔔 Set up alerts again</h3></div>'+
+      (blocked?'<p class="hint" style="margin:0">Alerts are blocked for Checky on this phone, so reminders can\'t reach you. Open your phone\'s <strong>Settings → Apps → CheckyApp → Notifications</strong> and switch them on, then come back and tap the button.</p>'
+              :'<p class="hint" style="margin:0">We improved alerts. Tap the button once so reminders and approvals reach this phone. Checky will send you a test straight away.</p>')+
+      '<div class="note-acts"><button type="button" class="btn small" id="afix-go">Set up alerts</button><button type="button" class="btn ghost small" id="afix-later">Not now</button></div><p class="hint" id="afix-msg" role="status" style="margin:0" hidden></p></section>';
+    $('#afix-go').addEventListener('click',()=>alertsSetup($('#afix-msg')));
+    $('#afix-later').addEventListener('click',()=>{lsSet('checky.pushSnooze',String(Date.now()+2*864e5)); renderAlertsFix()});
+  }
+  const ALERT_STEPS='<ol class="hint" style="margin:0;padding-left:1.2em"><li><strong>Settings → Apps → CheckyApp → Notifications</strong>: switch on.</li><li><strong>Settings → Apps → Chrome</strong> (on Samsung also <strong>Samsung Internet</strong>) <strong>→ Notifications</strong>: switch on.</li><li><strong>Settings → Apps → CheckyApp → Battery</strong>: choose <strong>Unrestricted</strong> (or "Don\'t optimise"). Do the same for Chrome.</li><li>Check that <strong>Do not disturb</strong> or <strong>Sleep mode</strong> isn\'t on in the morning.</li><li>Come back to Checky and tap <strong>Set up alerts</strong> again.</li></ol>';
+  // One tap: ask the phone for permission (this also asks for the Play app's own permission), make a fresh connection, send a test, ask if it arrived
+  async function alertsSetup(msg){
+    const say=(h)=>{if(msg){msg.innerHTML=h;msg.hidden=false}};
+    try{
+      const perm=await Notification.requestPermission();
+      if(perm!=='granted'){ say('Alerts are still blocked on this phone. Do this, then try again:'+ALERT_STEPS); renderAlerts(); return }
+      say('Setting up…');
+      await freshSub(); lsSet('checky.pushv',PUSH_V); lsSet('checky.pushSnooze',null);
+      const {error}=await sb.rpc('test_notification'); if(error) throw error;
+      say('Test sent! A Checky alert should pop up in the next few seconds. <strong>Did you see it?</strong><div class="note-acts"><button type="button" class="btn small" id="afix-yes">Yes, it came</button><button type="button" class="btn ghost small" id="afix-no">No, nothing</button></div>');
+      renderAlerts();
+      $('#afix-yes').addEventListener('click',()=>{toast('Great, alerts work on this phone. 🎉'); const bar=$('#alerts-fix'); if(bar&&bar.contains(msg)){bar.hidden=true;bar.innerHTML=''} else if(msg) msg.hidden=true});
+      $('#afix-no').addEventListener('click',()=>say('Your phone is holding Checky\'s alerts back. Do this once:'+ALERT_STEPS+'<div class="note-acts"><button type="button" class="btn small" id="afix-again">Set up alerts again</button></div>')||$('#afix-again')&&$('#afix-again').addEventListener('click',()=>alertsSetup(msg)));
+    }catch(e){ say('Could not set up alerts: '+esc(e.message||String(e))) }
+  }
+  async function turnOnAlerts(){ return alertsSetup($('#alerts-msg')) }
+  async function turnOnAlertsOld(){
     const msg=$('#alerts-msg');
     try{
       const perm=await Notification.requestPermission();
@@ -2847,7 +2903,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(!silent){toast('Alerts are off for this phone'); renderAlerts()}
   }
   async function renderAlerts(){
-    const box=$('#alerts-card'); if(!box) return;
+    renderAlertsFix(); const box=$('#alerts-card'); if(!box) return;
     const si=$('#alerts-signin'); if(si) si.hidden=!!USER;
     if(!USER){box.hidden=true;return}
     box.hidden=false; const body=box.querySelector('.alerts-body');
@@ -2864,7 +2920,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     box.querySelector('.alerts-state').textContent=on?'On':'Off';
     const b1=$('#alerts-on'); if(b1) b1.addEventListener('click',turnOnAlerts);
     const b2=$('#alerts-off'); if(b2) b2.addEventListener('click',()=>turnOffAlerts(false));
-    const b3=$('#alerts-test'); if(b3) b3.addEventListener('click',async()=>{const {error}=await sb.rpc('test_notification'); toast(error?'Could not send: '+error.message:'Test sent! Watch the top of your screen: a Checky alert should pop up in the next few seconds.',7000)});
+    const b3=$('#alerts-test'); if(b3) b3.addEventListener('click',async()=>{const {error}=await sb.rpc('test_notification'); toast(error?'Could not send: '+error.message:'Test sent! Watch the top of your screen: a Checky alert should pop up in the next few seconds.',7000); if(!error){const m=$('#alerts-msg'); if(m){m.innerHTML='Didn\'t see the test? Your phone may be holding alerts back:'+ALERT_STEPS+'<div class="note-acts"><button type="button" class="btn small" id="alerts-redo">Set up alerts again</button></div>'; m.style.color=''; m.hidden=false; $('#alerts-redo').addEventListener('click',()=>alertsSetup(m))}}});
   }
   // Tapping an alert opens Shared
   if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open==='shared'&&!$('#app').hidden) $('#seg-shared').click()});
