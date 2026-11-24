@@ -2364,7 +2364,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   defineList({key:'comm',table:'communications',noun:'entry',plural:'communication',private:true,scopeFamily:true,
     fields:[
       {k:'kind',label:'Type',type:'select',options:Object.entries(COMM_KIND),def:'call'},
-      {k:'child',label:'Child',type:'select',options:()=>KIDS().map(k=>[k,nm(k)]),def:()=>CHILD},
+      {k:'child',label:'Child (tick all that apply)',type:'checks',join:true,options:()=>KIDS().map(k=>[k,nm(k)]),def:()=>[CHILD]},
       {k:'happened_on',label:'Date',type:'date',req:true,reqMsg:'Choose the date.'},
       {k:'at_time',label:'Time',type:'time',showIf:v=>v.kind==='call'},
       {k:'by_role',label:'Call with',type:'select',options:who3,def:()=>otherOf(FAM.me),showIf:v=>v.kind==='call'},
@@ -2372,11 +2372,12 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       {k:'mood',label:'Mood',type:'select',options:[['','—'],['Happy','Happy'],['Okay','Okay'],['Quiet','Quiet'],['Tired','Tired'],['Sad','Sad'],['Upset','Upset']],def:'',showIf:v=>v.kind==='call'},
       {k:'title',label:'Subject',max:120,ph:'e.g. Change of school times',showIf:v=>v.kind!=='call'},
       {k:'notes',label:'Notes',type:'longtext',max:1000}],
-    validate:r=>r.kind!=='call'&&!r.title&&!r.notes?'Add a subject or notes.':r.duration_min!=null&&(!Number.isInteger(r.duration_min)||r.duration_min<0)?'Type the minutes as a whole number.':null,
+    validate:r=>!r.child?'Tick at least one child.':r.kind!=='call'&&!r.title&&!r.notes?'Add a subject or notes.':r.duration_min!=null&&(!Number.isInteger(r.duration_min)||r.duration_min<0)?'Type the minutes as a whole number.':null,
     sort:(a,b)=>((b.happened_on||'')+(b.at_time||'')).localeCompare((a.happened_on||'')+(a.at_time||'')),
     item:r=>r.kind==='call'
-      ?{title:'Call with '+(r.by_role==='other'?'someone else':nm(r.by_role||otherOf(FAM.me)))+(r.duration_min!=null?' · '+r.duration_min+' min':''),meta:[nm(r.child||'c1'),dmy(r.happened_on)+(r.at_time?' '+r.at_time.slice(0,5):''),r.mood?'Mood: '+r.mood:'',r.notes]}
-      :{title:r.title||COMM_KIND[r.kind],meta:[nm(r.child||'c1'),dmy(r.happened_on),r.notes]}});
+      ?{title:'Call with '+(r.by_role==='other'?'someone else':nm(r.by_role||otherOf(FAM.me)))+(r.duration_min!=null?' · '+r.duration_min+' min':''),meta:[kidsText(r.child),dmy(r.happened_on)+(r.at_time?' '+r.at_time.slice(0,5):''),r.mood?'Mood: '+r.mood:'',r.notes]}
+      :{title:r.title||COMM_KIND[r.kind],meta:[kidsText(r.child),dmy(r.happened_on),r.notes]}});
+  function kidsText(c){return String(c||'c1').split(',').filter(Boolean).map(nm).join(' & ')}
   function renderComm(body){
     const head=document.createElement('div'); head.className='personal-head';
     head.innerHTML='<h2 id="h-pcomm">Communication</h2><span class="pill prem">Premium</span><p class="hint">Only you can see this. The other parent can&#39;t.</p>';
