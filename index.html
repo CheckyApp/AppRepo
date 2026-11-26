@@ -1778,7 +1778,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(rec) RECS[k]=RECS[k].map(x=>x===rec?saved:x); else RECS[k].push(saved);
     if(c.onSaved) c.onSaved(saved,rec,extra);
     if(pendingDates){recDlg.close(); refreshCat(); await askChange(c.table,saved,'update',pendingDates,c.item(saved).title); return}
-    recDlg.close(); refreshCat(); toast((rec?'Saved. ':'Added. ')+(c.private?'Only you can see this.':FAM.type==='two'?nm(otherOf(FAM.me))+' can see it too.':''));
+    recDlg.close(); refreshCat(); toast((rec?'Saved. ':'Added. ')+(c.private||saved.visibility==='me'?'Only you can see this.':FAM.type==='two'?nm(otherOf(FAM.me))+' can see it too.':''));
   });
   async function patchRecord(k,rec,patch){
     const c=LISTDEF[k];
@@ -2077,13 +2077,14 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       {k:'week_days',label:'Which days (tick all that apply)',type:'checks',join:true,options:()=>DAYS.map((d,i)=>[String(i),d.slice(0,3)]),def:()=>[String((new Date((FCAL_DAY||todayIso())+'T12:00').getDay()+6)%7)],showIf:v=>v.repeat==='weekly'},
       {k:'at_time',label:'Time (optional)',type:'time'},
       {k:'who',label:'For (tick everyone it is for)',type:'checks',join:true,options:()=>[['family','Whole family'],...KIDS().map(k=>[k,nm(k)]),['p1',nm('p1')],...(FAM.p2?[['p2',nm('p2')]]:[])],def:()=>['family']},
-      ...ORG_FIELDS(['birthday','outing']),
-      {k:'remind',label:'Remind everyone in the family',type:'checks',join:true,options:[['week','One week before (18:00)'],['eve','The evening before (18:00)'],['day','On the day (07:00)']]},
+      {k:'visibility',label:'Who can see it',type:'select',options:()=>[['family',FAM.type==='two'?'Both parents (shared)':'Everyone in the family'],['me','Only me (private)']],def:()=>FAM.type==='two'?'me':'family'},
+      ...ORG_FIELDS(['birthday','outing']).map(f=>({...f,showIf:v=>f.showIf(v)&&v.visibility!=='me'})),
+      {k:'remind',label:'Reminders (to everyone who can see it)',type:'checks',join:true,options:[['week','One week before (18:00)'],['eve','The evening before (18:00)'],['day','On the day (07:00)']]},
       {k:'color',label:'Colour on the calendar',type:'color'},
       {k:'notes',label:'Notes',type:'longtext',max:300}],
     validate:r=>{if(r.who&&r.who.split(',').includes('family')) r.who='family'; if(!r.repeat) r.repeat='once'; if(r.repeat==='weekly'&&!r.week_days) return 'Tick at least one day for the repeat.'; if(r.repeat!=='weekly') r.week_days=null; if(r.repeat==='yearly') r.end_date=null; return r.end_date&&r.end_date<r.on_date?'The end date is before the start date.':null},
     sort:(a,b)=>(a.on_date+(a.at_time||'')).localeCompare(b.on_date+(b.at_time||'')),
-    item:r=>({title:r.title,meta:[FEV_KIND[r.kind],r.repeat==='yearly'?yearlyText(r):(r.repeat==='weekly'?'Every '+daysText(String(r.week_days||'').split(',').filter(Boolean))+' from '+dmy(r.on_date)+(r.end_date?' until '+dmy(r.end_date):''):rangeText(r.on_date,r.end_date||r.on_date))+(r.at_time?' '+t5(r.at_time):''),whoList(r.who),orgText(r),remindText(r.remind),r.notes]})});
+    item:r=>({title:r.title,meta:[FEV_KIND[r.kind],r.repeat==='yearly'?yearlyText(r):(r.repeat==='weekly'?'Every '+daysText(String(r.week_days||'').split(',').filter(Boolean))+' from '+dmy(r.on_date)+(r.end_date?' until '+dmy(r.end_date):''):rangeText(r.on_date,r.end_date||r.on_date))+(r.at_time?' '+t5(r.at_time):''),whoList(r.who),orgText(r),remindText(r.remind),r.visibility==='me'?'🔒 Only you can see this':'',r.notes]})});
   const REM_TXT={week:'1 week before',eve:'evening before',day:'on the day'};
   const remindText=v=>v?'Reminder: '+String(v).split(',').map(k=>REM_TXT[k]).filter(Boolean).join(', '):'';
   const mdOf=(r,y)=>{const m=r.on_date.slice(5,7), dd=r.on_date.slice(8,10); if(m==='02'&&dd==='29'&&!((y%4===0&&y%100!==0)||y%400===0)) return y+'-02-28'; return y+'-'+m+'-'+dd};
@@ -2124,12 +2125,12 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     return up}
   function birthdaysPanel(){
     const sec=document.createElement('section'); sec.className='panel chrome'; sec.setAttribute('aria-labelledby','h-bdays');
-    sec.innerHTML='<div class="panel-head"><h3 id="h-bdays">🎂 Birthdays</h3><button type="button" class="btn small" id="bday-add">Add birthday</button></div><p class="hint" style="margin:0">Every year on the calendar, with reminders a week before and on the day. Use the date of birth with the year, and Checky shows how old they turn.</p><ul class="list"></ul>';
+    sec.innerHTML='<div class="panel-head"><h3 id="h-bdays">🎂 Birthdays</h3><button type="button" class="btn small" id="bday-add">Add birthday</button></div><p class="hint" style="margin:0">Every year on the calendar, with reminders a week before and on the day. Choose <strong>Only me</strong> to keep a birthday private, or share it with the family. Use the date of birth with the year, and Checky shows how old they turn.</p><ul class="list"></ul>';
     const ul=sec.querySelector('ul'), t=todayIso();
     const list=RECS.fevents.filter(r=>r.kind==='birthday'&&r.repeat==='yearly').map(r=>({r,n:nextYearly(r)})).sort((a,b)=>a.n.localeCompare(b.n));
     if(!list.length) ul.innerHTML='<li class="empty">No birthdays yet. Tap Add birthday.</li>';
     list.forEach(({r,n})=>{const days=Math.round((new Date(n+'T12:00')-new Date(t+'T12:00'))/864e5), a=ageOn(r,n);
-      ul.appendChild(calLi({col:r.color||'pink',title:r.title,rec:r},{noTime:true,meta:[days===0?'Today! 🎉':days===1?'Tomorrow':'In '+days+' days · '+dmy(n),a?'turns '+a:'',remindText(r.remind)].filter(Boolean).join(' · ')}))});
+      ul.appendChild(calLi({col:r.color||'pink',title:r.title,rec:r},{noTime:true,meta:[days===0?'Today! 🎉':days===1?'Tomorrow':'In '+days+' days · '+dmy(n),a?'turns '+a:'',r.visibility==='me'?'🔒 Only you':'',remindText(r.remind)].filter(Boolean).join(' · ')}))});
     sec.querySelector('#bday-add').addEventListener('click',()=>openRecord('fevents',null,{preset:{kind:'birthday',repeat:'yearly',remind:'week,day',color:'pink',on_date:todayIso()}}));
     return sec}
   function renderFamilyCalendar(body){
