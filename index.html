@@ -1518,7 +1518,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       li.querySelector('.meta').textContent=[r.reason,'Asked by '+(r.requested_by===meId()?'you':nm(r.requested_role)),by+(r.decided_at?' '+dmy(r.decided_at.slice(0,10)):'')].filter(Boolean).join(' · ');
       cl.appendChild(li);
     });
-    wrap.append(calSec,comingUpPanel(true),reqSec,hoSec,chSec); body.appendChild(wrap);
+    wrap.append(calSec,comingUpPanel(true),birthdaysPanel(),reqSec,hoSec,chSec); body.appendChild(wrap);
     calSec.querySelector('.cal-rename').addEventListener('click',()=>openRecord('calname',null)); calSec.querySelector('#cal-prev').addEventListener('click',()=>{calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1);refreshCat()});
     calSec.querySelector('#cal-next').addEventListener('click',()=>{calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+1,1);refreshCat()});
     calSec.querySelectorAll('.day').forEach(b=>b.addEventListener('click',()=>{
@@ -2072,25 +2072,33 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       {k:'kind',label:'Type',type:'select',options:Object.entries(FEV_KIND),def:'family'},
       {k:'title',label:'What',max:100,req:true,ph:'e.g. Gran’s birthday, Dentist, Picnic',reqMsg:'Say what it is.'},
       {k:'on_date',label:'Date',type:'date',req:true,reqMsg:'Choose the date.',def:()=>FCAL_DAY||todayIso()},
-      {k:'end_date',label:'Until (optional)',type:'date'},
-      {k:'repeat',label:'Repeat',type:'select',options:[['once','No, not repeating'],['weekly','Every week on certain days']],def:'once'},
+      {k:'end_date',label:'Until (optional)',type:'date',showIf:v=>v.repeat!=='yearly'},
+      {k:'repeat',label:'Repeat',type:'select',options:[['once','No, not repeating'],['weekly','Every week on certain days'],['yearly','Every year (birthdays, anniversaries)']],def:'once'},
       {k:'week_days',label:'Which days (tick all that apply)',type:'checks',join:true,options:()=>DAYS.map((d,i)=>[String(i),d.slice(0,3)]),def:()=>[String((new Date((FCAL_DAY||todayIso())+'T12:00').getDay()+6)%7)],showIf:v=>v.repeat==='weekly'},
       {k:'at_time',label:'Time (optional)',type:'time'},
       {k:'who',label:'For (tick everyone it is for)',type:'checks',join:true,options:()=>[['family','Whole family'],...KIDS().map(k=>[k,nm(k)]),['p1',nm('p1')],...(FAM.p2?[['p2',nm('p2')]]:[])],def:()=>['family']},
       ...ORG_FIELDS(['birthday','outing']),
+      {k:'remind',label:'Remind everyone in the family',type:'checks',join:true,options:[['week','One week before (18:00)'],['eve','The evening before (18:00)'],['day','On the day (07:00)']]},
       {k:'color',label:'Colour on the calendar',type:'color'},
       {k:'notes',label:'Notes',type:'longtext',max:300}],
-    validate:r=>{if(r.who&&r.who.split(',').includes('family')) r.who='family'; if(!r.repeat) r.repeat='once'; if(r.repeat==='weekly'&&!r.week_days) return 'Tick at least one day for the repeat.'; if(r.repeat!=='weekly') r.week_days=null; return r.end_date&&r.end_date<r.on_date?'The end date is before the start date.':null},
+    validate:r=>{if(r.who&&r.who.split(',').includes('family')) r.who='family'; if(!r.repeat) r.repeat='once'; if(r.repeat==='weekly'&&!r.week_days) return 'Tick at least one day for the repeat.'; if(r.repeat!=='weekly') r.week_days=null; if(r.repeat==='yearly') r.end_date=null; return r.end_date&&r.end_date<r.on_date?'The end date is before the start date.':null},
     sort:(a,b)=>(a.on_date+(a.at_time||'')).localeCompare(b.on_date+(b.at_time||'')),
-    item:r=>({title:r.title,meta:[FEV_KIND[r.kind],(r.repeat==='weekly'?'Every '+daysText(String(r.week_days||'').split(',').filter(Boolean))+' from '+dmy(r.on_date)+(r.end_date?' until '+dmy(r.end_date):''):rangeText(r.on_date,r.end_date||r.on_date))+(r.at_time?' '+t5(r.at_time):''),whoList(r.who),orgText(r),r.notes]})});
+    item:r=>({title:r.title,meta:[FEV_KIND[r.kind],r.repeat==='yearly'?yearlyText(r):(r.repeat==='weekly'?'Every '+daysText(String(r.week_days||'').split(',').filter(Boolean))+' from '+dmy(r.on_date)+(r.end_date?' until '+dmy(r.end_date):''):rangeText(r.on_date,r.end_date||r.on_date))+(r.at_time?' '+t5(r.at_time):''),whoList(r.who),orgText(r),remindText(r.remind),r.notes]})});
+  const REM_TXT={week:'1 week before',eve:'evening before',day:'on the day'};
+  const remindText=v=>v?'Reminder: '+String(v).split(',').map(k=>REM_TXT[k]).filter(Boolean).join(', '):'';
+  const mdOf=(r,y)=>{const m=r.on_date.slice(5,7), dd=r.on_date.slice(8,10); if(m==='02'&&dd==='29'&&!((y%4===0&&y%100!==0)||y%400===0)) return y+'-02-28'; return y+'-'+m+'-'+dd};
+  const yearlyOn=(r,d)=>d>=r.on_date&&mdOf(r,+d.slice(0,4))===d;
+  function nextYearly(r){const t=todayIso(); let y=+t.slice(0,4), d=mdOf(r,y); if(d<t) d=mdOf(r,y+1); return d<r.on_date?r.on_date:d}
+  const ageOn=(r,d)=>{const a=+d.slice(0,4)-+r.on_date.slice(0,4); return r.kind==='birthday'&&a>0?a:0};
+  function yearlyText(r){const n=nextYearly(r), a=ageOn(r,n); return 'Every year on '+new Date(r.on_date+'T12:00').toLocaleDateString('en-ZA',{day:'numeric',month:'long'})+(a?' · turns '+a+' on '+dmy(n):'')}
   const whoList=w=>!w||w==='family'?'Whole family':String(w).split(',').map(nm).join(' & ');
   let FCAL_DAY=null, fcalMonth=new Date(now.getFullYear(),now.getMonth(),1);
   const inRange=(d,a,b)=>a&&d>=a&&d<=(b||a);
   function calItems(d){
     const out=[], dt=new Date(d+'T12:00');
     const dow=String((dt.getDay()+6)%7);
-    RECS.fevents.forEach(r=>{const hit=r.repeat==='weekly'?(d>=r.on_date&&(!r.end_date||d<=r.end_date)&&String(r.week_days||'').split(',').includes(dow)):inRange(d,r.on_date,r.end_date);
-      if(hit) out.push({c:'b',col:r.color,time:t5(r.at_time),title:r.title,sub:FEV_KIND[r.kind]+' · '+whoList(r.who)+(orgText(r)?' · '+orgText(r):''),rec:r})});
+    RECS.fevents.forEach(r=>{const hit=r.repeat==='yearly'?yearlyOn(r,d):r.repeat==='weekly'?(d>=r.on_date&&(!r.end_date||d<=r.end_date)&&String(r.week_days||'').split(',').includes(dow)):inRange(d,r.on_date,r.end_date);
+      if(hit) out.push({c:'b',col:r.color,time:t5(r.at_time),title:(r.kind==='birthday'?'🎂 ':'')+r.title,sub:FEV_KIND[r.kind]+(ageOn(r,d)&&r.repeat==='yearly'?' · turns '+ageOn(r,d):'')+' · '+whoList(r.who)+(orgText(r)?' · '+orgText(r):''),rec:r})});
     ACTS.filter(a=>onDate(a,dt)).forEach(a=>out.push({c:'p',col:a.color,time:a.start||'',title:a.name,sub:'Activity · '+whoNames(a.who),act:a}));
     RECS.events.forEach(r=>{if(r.on_date===d) out.push({c:'y',time:t5(r.at_time),title:r.title,sub:'School · '+nm(r.child||'c1')})});
     RECS.exams.forEach(r=>{if(r.on_date===d) out.push({c:'o',time:t5(r.starts),title:'Exam: '+r.subject,sub:nm(r.child||'c1')})});
@@ -2114,6 +2122,16 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(!any) ul2.innerHTML='<li class="empty">Nothing coming up. Tap Add to Calendar.</li>';
     if(withAdd) up.querySelector('#cup-add').addEventListener('click',()=>openRecord('fevents',null,{preset:{on_date:todayIso()}}));
     return up}
+  function birthdaysPanel(){
+    const sec=document.createElement('section'); sec.className='panel chrome'; sec.setAttribute('aria-labelledby','h-bdays');
+    sec.innerHTML='<div class="panel-head"><h3 id="h-bdays">🎂 Birthdays</h3><button type="button" class="btn small" id="bday-add">Add birthday</button></div><p class="hint" style="margin:0">Every year on the calendar, with reminders a week before and on the day. Use the date of birth with the year, and Checky shows how old they turn.</p><ul class="list"></ul>';
+    const ul=sec.querySelector('ul'), t=todayIso();
+    const list=RECS.fevents.filter(r=>r.kind==='birthday'&&r.repeat==='yearly').map(r=>({r,n:nextYearly(r)})).sort((a,b)=>a.n.localeCompare(b.n));
+    if(!list.length) ul.innerHTML='<li class="empty">No birthdays yet. Tap Add birthday.</li>';
+    list.forEach(({r,n})=>{const days=Math.round((new Date(n+'T12:00')-new Date(t+'T12:00'))/864e5), a=ageOn(r,n);
+      ul.appendChild(calLi({col:r.color||'pink',title:r.title,rec:r},{noTime:true,meta:[days===0?'Today! 🎉':days===1?'Tomorrow':'In '+days+' days · '+dmy(n),a?'turns '+a:'',remindText(r.remind)].filter(Boolean).join(' · ')}))});
+    sec.querySelector('#bday-add').addEventListener('click',()=>openRecord('fevents',null,{preset:{kind:'birthday',repeat:'yearly',remind:'week,day',color:'pink',on_date:todayIso()}}));
+    return sec}
   function renderFamilyCalendar(body){
     const wrap=document.createElement('div'), t=todayIso(); wrap.className='grid';
     if(!FCAL_DAY) FCAL_DAY=t;
@@ -2140,7 +2158,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(!its.length) ul.innerHTML='<li class="empty">Nothing on this day yet.</li>';
     its.forEach(i=>ul.appendChild(calLi(i)));
     const up=comingUpPanel(false);
-    wrap.append(sec,daySec,up); body.appendChild(wrap);
+    wrap.append(sec,daySec,up,birthdaysPanel()); body.appendChild(wrap);
     sec.querySelector('.cal-rename').addEventListener('click',()=>openRecord('calname',null));
     sec.querySelector('#fcal-prev').addEventListener('click',()=>{fcalMonth=new Date(fcalMonth.getFullYear(),fcalMonth.getMonth()-1,1);refreshCat()});
     sec.querySelector('#fcal-next').addEventListener('click',()=>{fcalMonth=new Date(fcalMonth.getFullYear(),fcalMonth.getMonth()+1,1);refreshCat()});
