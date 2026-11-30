@@ -292,6 +292,9 @@ table.log td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-n
   padding:16px 22px;border-radius:20px;background:var(--paint);color:var(--ink-dark);font-weight:800;font-size:1.05rem;line-height:1.35;text-align:center;
   box-shadow:0 0 0 3px rgba(0,0,0,.55),0 14px 40px rgba(0,0,0,.6);transition:.25s;pointer-events:none;width:max-content;max-width:min(440px,calc(100% - 32px))}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.has-undo{pointer-events:auto;display:flex;align-items:center;gap:14px}
+.toast .toast-undo{font:inherit;font-weight:900;background:var(--ink-dark);color:var(--paint);border:0;border-radius:14px;padding:8px 16px;cursor:pointer;min-height:40px}
+.who-line{font-size:.82rem;opacity:.75;margin-top:2px}
 body.inside{--bg:#08070A}
 @media (max-width:520px){
   .hero{padding:18px}.panel{padding:14px}
@@ -810,7 +813,18 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
 (function(){
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
   const toastEl=$('#toast'); let tt;
-  function toast(msg,ms){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(tt);
+  let UNDO_EXPIRE=null; // runs when an Undo offer runs out (e.g. delete the old photo for good)
+  function endUndo(){if(UNDO_EXPIRE){const f=UNDO_EXPIRE;UNDO_EXPIRE=null;try{f()}catch(e){}} toastEl.classList.remove('has-undo')}
+  // A message with an Undo button, for 8 seconds
+  function toastUndo(msg,undoFn,onExpire){endUndo(); toastEl.textContent=''; const sp=document.createElement('span'); sp.textContent=msg;
+    const b=document.createElement('button'); b.type='button'; b.className='toast-undo'; b.textContent='Undo'; let used=false;
+    b.addEventListener('click',async()=>{if(used) return; used=true; UNDO_EXPIRE=null; clearTimeout(tt); toastEl.classList.remove('show','has-undo'); try{await undoFn()}catch(e){toast('Could not undo: '+(e.message||e))}});
+    toastEl.append(sp,b); toastEl.classList.add('show','has-undo'); UNDO_EXPIRE=onExpire||null; clearTimeout(tt);
+    tt=setTimeout(()=>{toastEl.classList.remove('show'); endUndo()},8000)}
+  // Put a deleted row back exactly as it was
+  async function restoreRow(table,row){const r={...row}; Object.keys(r).forEach(k=>{if(k.startsWith('_')) delete r[k]});
+    const {error}=await sb.from(table).insert(r); if(error) throw error}
+  function toast(msg,ms){endUndo(); toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(tt);
     // Messages stay up for 5 seconds (approval messages 6 seconds) so there's time to read them
     tt=setTimeout(()=>toastEl.classList.remove('show'),ms||(/approv|declin|withdr|asked/i.test(msg)?6000:5000))}
 
@@ -1053,8 +1067,9 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       sp.textContent=v; if(cb) cb.setAttribute('aria-label',v); eb.setAttribute('aria-label','Edit '+v); close(); toast('Changed to "'+v+'"')});
     f.addEventListener('click',async ev=>{const a=ev.target.dataset&&ev.target.dataset.a; if(!a) return;
       if(a==='cancel'){close();return}
-      if(a==='del'){ if(USER&&id){const {error}=await sb.from('personal_items').delete().eq('id',id); if(error){toast('Could not delete: '+error.message);return}}
-        li.remove(); updateCounts(); toast('Deleted "'+old+'"')}});
+      if(a==='del'){ let gone=null; if(USER&&id){const {data,error}=await sb.from('personal_items').delete().eq('id',id).select(); if(error){toast('Could not delete: '+error.message);return} gone=data&&data[0]}
+        const ulp=li.parentNode, nxt=li.nextSibling; li.remove(); updateCounts();
+        toastUndo('Deleted "'+old+'"',async()=>{ if(gone){await restoreRow('personal_items',gone); await loadPersonal()} else {close(); ulp.insertBefore(li,nxt)} updateCounts(); toast('Brought back "'+old+'"')})}});
   });
   async function addItem(list,input,ul){
     const v=input.value.trim(); if(!v) return; input.value='';
@@ -1226,7 +1241,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   function actItem(a,opts={}){
     const li=document.createElement('li');
     const when=opts.showDate&&a.repeat!=='weekly'?short(new Date(a.date+'T12:00'))+' · ':'';
-    const meta=[whoNames(a.who),a.where,a.bring?'Take: '+a.bring:'',a.remind?'Reminder: '+a.remind:''].filter(Boolean).map(esc).join(' · ');
+    const meta=[whoNames(a.who),a.where,a.bring?'Take: '+a.bring:'',a.remind?'Reminder: '+a.remind:''].filter(Boolean).map(esc).join(' · ')+(typeof whoLine==='function'&&whoLine({created_by:a.cb,updated_by:a.ub,updated_at:a.ua})?'<div class="who-line">'+esc(whoLine({created_by:a.cb,updated_by:a.ub,updated_at:a.ua}))+'</div>':'');
     li.className='act-li';
     li.innerHTML='<span class="act-time">'+esc(a.start||'All day')+'</span><div class="grow"><span class="act-name">'+esc(when+a.name)+'</span>'+
       '<div class="meta"><span class="act-type '+(TYPE_CLASS[a.type]||'t-other')+'">'+esc(a.repeat==='game'?'Game':a.type)+'</span> '+meta+'</div></div>'+
@@ -1298,8 +1313,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   $('#act-delete').addEventListener('click',async()=>{
     if(!editing) return;
     if(needsApproval()){actDlg.close(); await askChange('activities',{...toRow(editing),id:editing.id},'delete',null,'Activity "'+editing.name+'"'); return}
-    if(USER&&FAM.id){const {error}=await sb.from('activities').delete().eq('id',editing.id); if(error){toast('Could not remove: '+error.message);return}}
-    ACTS=ACTS.filter(x=>x!==editing); saveActs(); actDlg.close(); renderToday(); refreshCat(); toast('Activity removed');
+    let gone=null; const was=editing;
+    if(USER&&FAM.id){const {data,error}=await sb.from('activities').delete().eq('id',editing.id).select(); if(error){toast('Could not remove: '+error.message);return} gone=data&&data[0]}
+    ACTS=ACTS.filter(x=>x!==editing); saveActs(); actDlg.close(); renderToday(); refreshCat();
+    toastUndo('Activity removed',async()=>{ if(gone){await restoreRow('activities',gone); await loadActs()} else {ACTS.push(was); saveActs()} renderToday(); refreshCat(); toast('Brought back "'+was.name+'"')});
   });
   $('#act-form').addEventListener('submit',async e=>{
     e.preventDefault();
@@ -1384,8 +1401,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   $('#bill-cancel').addEventListener('click',()=>billDlg.close());
   $('#bill-delete').addEventListener('click',async()=>{
     if(!editingBill) return;
-    if(USER){const {error}=await sb.from('bills').delete().eq('id',editingBill.id); if(error){toast('Could not remove: '+error.message);return}}
-    BILLS=BILLS.filter(x=>x!==editingBill); saveBillsLocal(); billDlg.close(); renderBills(); toast('Bill removed');
+    let gone=null; const was=editingBill;
+    if(USER){const {data,error}=await sb.from('bills').delete().eq('id',editingBill.id).select(); if(error){toast('Could not remove: '+error.message);return} gone=data&&data[0]}
+    BILLS=BILLS.filter(x=>x!==editingBill); saveBillsLocal(); billDlg.close(); renderBills();
+    toastUndo('Bill removed',async()=>{ if(gone){await restoreRow('bills',gone); await loadBills()} else {BILLS.push(was); saveBillsLocal()} renderBills(); toast('Bill brought back')});
   });
   $('#bill-form').addEventListener('submit',async e=>{
     e.preventDefault(); const err=$('#bill-error'); const fail=(t,el)=>{err.textContent=t;err.hidden=false;el&&el.focus()};
@@ -1651,8 +1670,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   $('#ho-delete').addEventListener('click',async()=>{
     if(!editingHo) return;
     if(needsApproval()){hoDlg.close(); await askChange('handovers',editingHo,'delete',null,'Drop-off/pickup on '+dmy(editingHo.on_date)); return}
-    if(USER&&FAM.id){const {error}=await sb.from('handovers').delete().eq('id',editingHo.id); if(error){toast('Could not remove: '+error.message);return}}
-    SCH.hand=SCH.hand.filter(x=>x!==editingHo); hoDlg.close(); refreshCat(); toast('Removed');
+    let gone=null; const was=editingHo;
+    if(USER&&FAM.id){const {data,error}=await sb.from('handovers').delete().eq('id',editingHo.id).select(); if(error){toast('Could not remove: '+error.message);return} gone=data&&data[0]}
+    SCH.hand=SCH.hand.filter(x=>x!==editingHo); hoDlg.close(); refreshCat();
+    toastUndo('Removed',async()=>{ if(gone){await restoreRow('handovers',gone); await loadSchedule()} else SCH.hand.push(was); refreshCat(); toast('Brought back')});
   });
   $('#ho-form').addEventListener('submit',async e=>{
     e.preventDefault(); const err=$('#ho-error');
@@ -1734,8 +1755,17 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(c.strict&&!isMine(rec)){toast("You can't remove the other parent's entry. Use Disagree instead.",4000);return}
     if(c.ownerOnlyRemove&&rec.user_id&&USER&&rec.user_id!==USER.id){toast(c.ownerOnlyRemove,4000);return}
     if(needsApproval()&&GUARD[c.table]&&c.table!=='family_events'){recDlg.close(); const it=c.item(rec); await askChange(c.table,rec,'delete',null,c.noun.charAt(0).toUpperCase()+c.noun.slice(1)+' "'+it.title+'"'); return}
-    if(USER&&(FAM.id||c.private)){const {error}=await sb.from(c.table).delete().eq('id',rec.id); if(error){toast('Could not remove: '+error.message);return} if(c.photo&&rec[c.photo]) sb.storage.from((c.bucket||'trip-photos')).remove([rec[c.photo]])}
-    RECS[k]=RECS[k].filter(x=>x!==rec); if(c.onRemoved) c.onRemoved(rec); recDlg.close(); refreshCat(); toast('Removed');
+    let gone=null;
+    if(USER&&(FAM.id||c.private)){const {data,error}=await sb.from(c.table).delete().eq('id',rec.id).select(); if(error){toast('Could not remove: '+error.message);return} gone=data&&data[0]}
+    const kids=k==='pets'?RECS.petrec.filter(r=>r.pet_id===rec.id):[]; // a pet's records go with it
+    RECS[k]=RECS[k].filter(x=>x!==rec); if(c.onRemoved&&k!=='pets') c.onRemoved(rec); if(k==='pets'){RECS.petrec=RECS.petrec.filter(r=>r.pet_id!==rec.id); if(PET===rec.id) PET=null}
+    recDlg.close(); refreshCat();
+    const it=c.item(rec), file=c.photo&&rec[c.photo];
+    toastUndo('Removed "'+it.title+'"',async()=>{
+      if(gone){await restoreRow(c.table,gone); for(const r of kids){try{await restoreRow('pet_records',r)}catch(e){}} await loadList(k); if(kids.length) await loadList('petrec'); if(c.onRemoved&&k!=='pets') c.onRemoved(gone)}
+      else {RECS[k].push(rec); RECS.petrec.push(...kids)}
+      refreshCat(); toast('Brought back "'+it.title+'"')},
+      ()=>{ if(!USER) return; const files=[file,...kids.map(r=>r.file_path)].filter(Boolean); if(files.length) sb.storage.from(c.bucket||'trip-photos').remove(files) });
   }
   recForm.addEventListener('submit',async e=>{
     e.preventDefault(); const {k,rec}=recCtx, c=LISTDEF[k], err=$('#rec-error');
@@ -1787,6 +1817,14 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     Object.assign(rec,patch); refreshCat(); return true;
   }
   // A panel with a heading, an Add button and a list of records
+  // "Added by … · Changed by …, date": only where two or more people share the entry
+  function userWho(u){return !u?'':USER&&u===USER.id?'you':FAM.type==='two'?nm(otherOf(FAM.me)):'someone in the family'}
+  function whoLine(r,c){
+    const shared=c?(!c.private||!!r.family_id):true; if(!shared||!USER||!FAM.id||(SCH.members||1)<2) return '';
+    const by=r.created_by||r.user_id, parts=[];
+    if(by) parts.push('Added by '+userWho(by));
+    if(r.updated_at&&r.updated_by) parts.push('Changed by '+userWho(r.updated_by)+', '+dmy(String(r.updated_at).slice(0,10)));
+    return parts.join(' · ')}
   function listPanel(k,{id,title,add,empty,wide,hint,filter,preset}){
     const c=LISTDEF[k], sec=document.createElement('section'); sec.className='panel chrome'; sec.setAttribute('aria-labelledby',id); if(wide) sec.style.gridColumn='1/-1';
     sec.innerHTML='<div class="panel-head"><h3 id="'+id+'">'+esc(title)+'</h3><button type="button" class="btn small">'+esc(add)+'</button></div>'+(hint?'<p class="hint" style="margin:0">'+hint+'</p>':'')+'<ul class="list"></ul>';
@@ -1798,6 +1836,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       if(c.photo&&r._url){ if(isPdfPath(r[c.photo])) it.pdf=r._url; else it.thumb=r._url }
       li.innerHTML=(it.check?'<input type="checkbox" class="check">':'')+(it.thumb?'<button type="button" class="thumb"><img alt=""></button>':'')+(it.pdf?'<a class="thumb pdf" target="_blank" rel="noopener">PDF</a>':'')+'<div class="grow"><span></span><div class="meta"></div>'+(it.links?'<div class="meta rec-links">'+it.links+'</div>':'')+(it.files&&it.files.length?'<div class="file-chips"></div>':'')+(it.extra?'<div class="dispute"></div>':'')+'</div><div class="bill-side">'+(it.pill?'<span class="pill '+it.pill[0]+'">'+esc(it.pill[1])+'</span>':'')+'</div>';
       li.querySelector('.grow span').textContent=it.title; li.querySelector('.grow .meta').textContent=(it.meta||[]).filter(Boolean).join(' · ');
+      const wl=whoLine(r,c); if(wl){const d=document.createElement('div'); d.className='who-line'; d.textContent=wl; li.querySelector('.grow .meta').after(d)}
       if(it.done) li.classList.add('done');
       if(pendingFor(r.id)){const pp=document.createElement('span');pp.className='pill later';pp.textContent='Change waiting';li.querySelector('.bill-side').prepend(pp)}
       if(it.files&&it.files.length){const fc=li.querySelector('.file-chips'); it.files.forEach(fl=>{const a=document.createElement('a');a.className='file-chip';a.textContent=fl.label+(fl.pdf?' (PDF)':'');a.href=fl.url;a.target='_blank';a.rel='noopener';if(!fl.pdf){a.addEventListener('click',ev=>{ev.preventDefault();showPhoto(fl.url,fl.label)})}fc.appendChild(a)})}
@@ -2958,7 +2997,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open==='shared'&&!$('#app').hidden) $('#seg-shared').click()});
 
   // ---------- Online data ----------
-  const fromRow=r=>({id:r.id,type:r.kind,name:r.name,repeat:r.repeat,day:r.week_day,days:r.week_days?String(r.week_days).split(',').map(Number):(r.week_day!=null?[r.week_day]:[]),color:r.color||null,date:r.on_date||undefined,start:r.starts||'',end:r.ends||'',who:r.who,where:r.place||'',bring:r.bring||'',remind:r.remind||''});
+  const fromRow=r=>({cb:r.created_by,ub:r.updated_by,ua:r.updated_at,id:r.id,type:r.kind,name:r.name,repeat:r.repeat,day:r.week_day,days:r.week_days?String(r.week_days).split(',').map(Number):(r.week_day!=null?[r.week_day]:[]),color:r.color||null,date:r.on_date||undefined,start:r.starts||'',end:r.ends||'',who:r.who,where:r.place||'',bring:r.bring||'',remind:r.remind||''});
   const toRow=a=>({family_id:FAM.id,kind:a.type,name:a.name,repeat:a.repeat,color:a.color||null,week_day:a.repeat==='weekly'?daysOf(a)[0]:null,week_days:a.repeat==='weekly'?daysOf(a).join(','):null,on_date:a.repeat==='weekly'?null:a.date,
     starts:a.start||null,ends:a.end||null,who:a.who,place:a.where||null,bring:a.bring||null,remind:a.remind||null});
   async function startCloud(user){
