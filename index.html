@@ -985,7 +985,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if($('#menu').open) $('#menu').close(); showPage('p-today');
     if(JOINCH){sb.removeChannel(JOINCH); JOINCH=null} JOINREQ=[];
     ACCESS=null; if(typeof updatePayBar==='function') updatePayBar(); if($('#nav-owner')) $('#nav-owner').hidden=true;
-    if(USER&&sb){try{await turnOffAlerts(true)}catch(e){} try{await sb.auth.signOut()}catch(e){} if(CHANNEL){sb.removeChannel(CHANNEL);CHANNEL=null}}
+    if(USER&&sb){try{await detachAlerts()}catch(e){} try{await sb.auth.signOut()}catch(e){} if(CHANNEL){sb.removeChannel(CHANNEL);CHANNEL=null}}
     USER=null; BILLS=store.get('checky.bills',null)||billSeed(); renderBills(); renderAlerts(); SCH=demoSchedule(); resetLists(); CHG=[]; renderPending(); renderPersonalComm(); renderHandoverStat(); $('#app').hidden=true;$('#login').hidden=false;document.body.classList.remove('inside');window.scrollTo(0,0);
   });
   // After tapping the link in a 'reset your password' email, always ask for the new password straight away
@@ -2919,6 +2919,13 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       const {error}=await savePushSub(sub); if(error) throw error;
       pushFlag(sub.endpoint); toast('Alerts are on for this phone'); renderAlerts();
     }catch(e){ if(msg){msg.textContent='Could not turn on alerts: '+(e.message||e);msg.hidden=false} }
+  }
+  // Signing out: this account stops getting alerts on this phone, but the phone keeps its alert set-up,
+  // so the next sign-in (same or other account) reconnects alerts by itself.
+  async function detachAlerts(){
+    const sub=await currentSub(); const ep=sub?sub.endpoint:pushFlag();
+    if(ep&&USER) await sb.from('push_subscriptions').delete().eq('endpoint',ep);
+    if(sub) pushFlag(sub.endpoint);
   }
   async function turnOffAlerts(silent){
     const sub=await currentSub(); const ep=sub?sub.endpoint:pushFlag();
