@@ -296,6 +296,11 @@ table.log td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-n
 .toast .toast-undo{font:inherit;font-weight:900;background:var(--ink-dark);color:var(--paint);border:0;border-radius:14px;padding:8px 16px;cursor:pointer;min-height:40px}
 .who-line{font-size:.82rem;opacity:.75;margin-top:2px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ph-steps{display:grid;gap:8px;margin:10px 0}
+.ph-steps details{background:var(--row-mid);border-radius:16px;padding:10px 14px;box-shadow:inset 0 0 0 1px var(--line)}
+.ph-steps summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
+.ph-steps ol{margin:8px 0 4px;padding-left:1.3em;display:grid;gap:6px;line-height:1.4}
+#phone-dialog .dlg{max-height:85vh;overflow:auto}
 .gs-bar{height:10px;border-radius:99px;background:var(--row-lo);overflow:hidden;margin:6px 0 4px}
 .gs-bar i{display:block;height:100%;background:var(--p-green,#3cb371);border-radius:99px;transition:width .4s}
 .gs-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
@@ -477,6 +482,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     <div class="nav-foot">
       <button type="button" class="nav-row" id="family-btn"><span class="nav-tile g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span><span class="lbl">Household setup</span></button>
       <button type="button" class="nav-row" id="gs-btn"><span class="nav-tile b" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="lbl">Getting started</span></button>
+      <button type="button" class="nav-row" id="phone-btn"><span class="nav-tile o" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span><span class="lbl">Phone settings help</span></button>
       <button type="button" class="nav-row" id="nav-owner" data-nav="p-owner" hidden><span class="nav-tile p" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lbl">Owner dashboard</span></button>
       <button type="button" class="nav-row" id="nav-sub" data-nav="p-sub"><span class="nav-tile y" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg></span><span class="lbl">Subscription</span><span class="nav-tag" id="nav-sub-tag" hidden></span></button>
       <button type="button" class="nav-row" id="nav-alerts" data-nav="p-alerts"><span class="nav-tile g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></span><span class="lbl">Alerts on this phone</span></button>
@@ -613,6 +619,58 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     <div id="emergency-body" data-page="s-emergency"></div>
   </main>
 </div>
+
+<dialog id="phone-dialog" aria-labelledby="ph-title">
+  <div class="dlg">
+    <h3 id="ph-title">📱 Phone settings for Checky</h3>
+    <p class="hint" style="margin:0">Phones save battery by holding apps back. Do these once so alerts arrive on time and Checky opens properly. Tap each step to open it.</p>
+    <p class="hint" style="margin:0"><strong>Tip:</strong> on Samsung, settings are under <strong>Settings → Apps</strong>. On other Android phones it may be <strong>Settings → Apps &amp; notifications → See all apps</strong>.</p>
+    <div class="ph-steps">
+      <details><summary>1. Switch on notifications for CheckyApp</summary><ol>
+        <li>Open your phone's <strong>Settings → Apps → CheckyApp</strong>.</li>
+        <li>Tap <strong>Notifications</strong> and switch <strong>Allow notifications</strong> on.</li>
+        <li>Make sure every category under it is on too.</li></ol></details>
+      <details><summary>2. Switch on notifications for Chrome (and Samsung Internet)</summary><ol>
+        <li>Checky's alerts come through the phone's browser, so it must be allowed too.</li>
+        <li><strong>Settings → Apps → Chrome → Notifications</strong>: switch on.</li>
+        <li><strong>Samsung phones:</strong> also <strong>Settings → Apps → Samsung Internet → Notifications</strong>: switch on.</li></ol></details>
+      <details><summary>3. Stop the battery saver from blocking Checky</summary><ol>
+        <li><strong>Settings → Apps → CheckyApp → Battery</strong>.</li>
+        <li>Choose <strong>Unrestricted</strong> (some phones say <strong>Don't optimise</strong> or <strong>Allow background activity</strong>).</li>
+        <li>Do the same for <strong>Chrome</strong> (and <strong>Samsung Internet</strong> on Samsung).</li>
+        <li><strong>Samsung:</strong> under <strong>Settings → Battery → Background usage limits</strong>, make sure CheckyApp and Chrome are <strong>not</strong> in "Sleeping apps" or "Deep sleeping apps".</li></ol></details>
+      <details><summary>4. Let early-morning alerts through (Do not disturb / Sleep mode)</summary><ol>
+        <li>If you use <strong>Do not disturb</strong>, <strong>Sleep</strong> or <strong>Bedtime mode</strong>, open it in <strong>Settings → Notifications</strong> (or <strong>Modes and Routines</strong> on Samsung).</li>
+        <li>Add <strong>CheckyApp</strong> under <strong>Apps that can interrupt</strong> / <strong>Exceptions</strong>.</li>
+        <li>Or set the mode to end before your first reminder (for example 06:00).</li></ol></details>
+      <details><summary>5. Open Checky links in the app (password reset, invites)</summary><ol>
+        <li><strong>Settings → Apps → CheckyApp → Set as default</strong> (or <strong>Open by default</strong>).</li>
+        <li>Switch <strong>Open supported links</strong> on, and tick <strong>checkyapp.co.za</strong> if it's listed.</li>
+        <li>If a reset link from an email still opens in Chrome, that's fine: set your new password there, then sign in to the app with it.</li>
+        <li>Always use the <strong>newest</strong> reset email. Each new one cancels the older links.</li></ol></details>
+      <details><summary>6. Signing in: use the same email and password everywhere</summary><ol>
+        <li>The Play Store app and the website use the <strong>same account</strong>: same email, same password.</li>
+        <li>Already have an account? Tap <strong>Sign in</strong>, not <strong>Create an account</strong>.</li>
+        <li>Forgot it? Tap <strong>Forgot password</strong>, or once signed in use <strong>Menu → Change password</strong>.</li>
+        <li>When the phone asks, let <strong>Google Password Manager</strong> save it, so you never have to type it again.</li></ol></details>
+      <details><summary>7. Play Store page blank or won't install?</summary><ol>
+        <li>Close the Play Store completely.</li>
+        <li><strong>Settings → Apps → Google Play Store → Storage → Clear cache</strong> (not "Clear data").</li>
+        <li>Open the Play Store, search for <strong>CheckyApp</strong>, or tap the tester link again.</li>
+        <li>Make sure you're signed in to the Play Store with the <strong>same Gmail</strong> that you gave for testing.</li></ol></details>
+      <details><summary>8. Keep Checky up to date</summary><ol>
+        <li>Open the <strong>Play Store → your profile picture → Manage apps &amp; device</strong>.</li>
+        <li>Tap <strong>Update all</strong>, or update CheckyApp.</li>
+        <li>Turn on <strong>auto-update</strong> so you always have the newest fixes.</li></ol></details>
+    </div>
+    <p class="hint" id="ph-msg" role="status" hidden></p>
+    <div class="note-acts">
+      <button type="button" class="btn small" id="ph-test">Send me a test alert</button>
+      <button type="button" class="btn ghost small" id="ph-done">I've done these ✓</button>
+      <button type="button" class="btn ghost small" id="ph-close">Close</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="family-dialog" aria-labelledby="fam-title">
   <form id="family-form" class="dlg" method="dialog" novalidate>
@@ -1156,6 +1214,15 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
   $('#fam-add-kid').addEventListener('click',()=>{const box=$('#fam-kids'), n=box.children.length; if(n>=9) return; box.appendChild(kidInput(n+1,'')); $('#fam-k'+(n+1)).focus(); $('#fam-add-kid').hidden=n+1>=9});
   $('#family-btn').addEventListener('click',()=>{$('#menu').close(); openFamily(false)});
+  const phoneDlg=$('#phone-dialog');
+  function openPhoneHelp(){ const m=$('#ph-msg'); if(m){m.hidden=true;m.innerHTML=''} phoneDlg.showModal() }
+  $('#phone-btn').addEventListener('click',()=>{$('#menu').close(); openPhoneHelp()});
+  $('#ph-close').addEventListener('click',()=>phoneDlg.close());
+  $('#ph-done').addEventListener('click',()=>{lsSet('checky.phoneok','1'); phoneDlg.close(); toast('Great! Your phone is set up for Checky. ✓'); renderGettingStarted()});
+  $('#ph-test').addEventListener('click',async()=>{const m=$('#ph-msg');
+    if(!USER){m.hidden=false;m.textContent='Sign in first, then send a test.';return}
+    if(!pushSupported()||Notification.permission!=='granted'||!(await currentSub())){ m.hidden=false; m.innerHTML='Alerts aren\'t set up on this phone yet. '; const b=document.createElement('button'); b.type='button'; b.className='btn small'; b.textContent='Set up alerts'; b.addEventListener('click',()=>alertsSetup(m)); m.appendChild(b); return }
+    const {error}=await sb.rpc('test_notification'); m.hidden=false; m.textContent=error?'Could not send: '+error.message:'Test sent! It should pop up within a few seconds. If it doesn\'t, check steps 1 to 4 again.'});
   $('#gs-btn').addEventListener('click',()=>{$('#menu').close(); if(USER) lsSet('checky.gs.'+USER.id,null); showPage('p-today'); renderGettingStarted(); const g=$('#getting-started'); if(g&&!g.hidden) g.scrollIntoView({behavior:'smooth',block:'start'}); else toast('Sign in to see your Getting started steps.')});
   $('#fam-copy').addEventListener('click',()=>{const c=FAM.code||'';
     navigator.clipboard.writeText(c).then(()=>toast('Code copied')).catch(()=>{const r=document.createRange();r.selectNodeContents($('#fam-code'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast('Code selected: copy it')})});
@@ -2942,6 +3009,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       {k:'bday',title:'Add a birthday',why:'Checky reminds you a week before and on the day.',done:(RECS.fevents||[]).some(r=>r.kind==='birthday'),go:()=>openRecord('fevents',null,{preset:{kind:'birthday',repeat:'yearly',remind:'week,day',color:'pink',on_date:todayIso()}})},
       {k:'list',title:'Add something to Chores or Shopping',why:'Tick things off as you go.',done:items>0,go:()=>showPage('p-shop')},
       FAM.id?{k:'invite',title:two?'Invite the other parent':'Invite your partner',why:two?'Share the calendar, school and pickups, with approvals for changes.':'Share the family calendar, chores and shopping.',done:(SCH.members||1)>1,go:()=>openFamily(false)}:null,
+      {k:'phone',title:'Check your phone settings',why:'Notifications, battery and sign-in tips, so alerts arrive on time.',done:lsGet('checky.phoneok')==='1',go:()=>openPhoneHelp()},
       {k:'app',title:'Put Checky on your phone',why:'Install it from the Play Store, or add it to your home screen.',done:installedApp()||OPEN_PLAY,go:()=>{location.href='install.html'}}];
     return steps.filter(Boolean)}
   function renderGettingStarted(){
@@ -2973,7 +3041,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     $('#afix-go').addEventListener('click',()=>alertsSetup($('#afix-msg')));
     $('#afix-later').addEventListener('click',()=>{lsSet('checky.pushSnooze',String(Date.now()+2*864e5)); renderAlertsFix()});
   }
-  const ALERT_STEPS='<ol class="hint" style="margin:0;padding-left:1.2em"><li><strong>Settings → Apps → CheckyApp → Notifications</strong>: switch on.</li><li><strong>Settings → Apps → Chrome</strong> (on Samsung also <strong>Samsung Internet</strong>) <strong>→ Notifications</strong>: switch on.</li><li><strong>Settings → Apps → CheckyApp → Battery</strong>: choose <strong>Unrestricted</strong> (or "Don\'t optimise"). Do the same for Chrome.</li><li>Check that <strong>Do not disturb</strong> or <strong>Sleep mode</strong> isn\'t on in the morning.</li><li>Come back to Checky and tap <strong>Set up alerts</strong> again.</li></ol>';
+  const ALERT_STEPS='<ol class="hint" style="margin:0;padding-left:1.2em"><li><strong>Settings → Apps → CheckyApp → Notifications</strong>: switch on.</li><li><strong>Settings → Apps → Chrome</strong> (on Samsung also <strong>Samsung Internet</strong>) <strong>→ Notifications</strong>: switch on.</li><li><strong>Settings → Apps → CheckyApp → Battery</strong>: choose <strong>Unrestricted</strong> (or "Don\'t optimise"). Do the same for Chrome.</li><li>Check that <strong>Do not disturb</strong> or <strong>Sleep mode</strong> isn\'t on in the morning.</li><li>Come back to Checky and tap <strong>Set up alerts</strong> again.</li></ol><p style="margin:6px 0 0">More help: <strong>Menu → Phone settings help</strong>.</p>';
   // One tap: ask the phone for permission (this also asks for the Play app's own permission), make a fresh connection, send a test, ask if it arrived
   async function alertsSetup(msg){
     const say=(h)=>{if(msg){msg.innerHTML=h;msg.hidden=false}};
