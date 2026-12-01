@@ -301,6 +301,8 @@ table.log td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-n
 .ph-steps summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
 .ph-steps ol{margin:8px 0 4px;padding-left:1.3em;display:grid;gap:6px;line-height:1.4}
 #phone-dialog .dlg{max-height:85vh;overflow:auto}
+button.stat.own-tap{font:inherit;color:inherit;text-align:left;border:0;cursor:pointer;box-shadow:inset 0 0 0 2px var(--p-blue,#2EC4EE)}
+button.stat.own-tap:hover{filter:brightness(1.15)}
 .gs-bar{height:10px;border-radius:99px;background:var(--row-lo);overflow:hidden;margin:6px 0 4px}
 .gs-bar i{display:block;height:100%;background:var(--p-green,#3cb371);border-radius:99px;transition:width .4s}
 .gs-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
@@ -619,6 +621,15 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     <div id="emergency-body" data-page="s-emergency"></div>
   </main>
 </div>
+
+<dialog id="owner-dlg" aria-labelledby="own-title">
+  <div class="dlg">
+    <div class="panel-head"><h3 id="own-title">People</h3><button type="button" class="btn ghost small" id="own-close">Close</button></div>
+    <p class="hint" id="own-count" style="margin:0"></p>
+    <div class="field"><label for="own-q" class="sr-only">Search</label><input id="own-q" type="search" placeholder="Search by email or name" autocomplete="off"></div>
+    <ul class="list" id="own-list" style="max-height:60vh;overflow:auto"></ul>
+  </div>
+</dialog>
 
 <dialog id="phone-dialog" aria-labelledby="ph-title">
   <div class="dlg">
@@ -1214,6 +1225,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
   $('#fam-add-kid').addEventListener('click',()=>{const box=$('#fam-kids'), n=box.children.length; if(n>=9) return; box.appendChild(kidInput(n+1,'')); $('#fam-k'+(n+1)).focus(); $('#fam-add-kid').hidden=n+1>=9});
   $('#family-btn').addEventListener('click',()=>{$('#menu').close(); openFamily(false)});
+  $('#own-close').addEventListener('click',()=>$('#owner-dlg').close());
   const phoneDlg=$('#phone-dialog');
   function openPhoneHelp(){ const m=$('#ph-msg'); if(m){m.hidden=true;m.innerHTML=''} phoneDlg.showModal() }
   $('#phone-btn').addEventListener('click',()=>{$('#menu').close(); openPhoneHelp()});
@@ -3447,12 +3459,22 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   async function renderOwner(){
     const box=$('#owner-body'); if(!box) return;
     box.innerHTML='<div class="personal-head"><h2 id="h-owner">Owner dashboard</h2><p class="hint">Only you can see this.</p></div><p class="empty">Loading\u2026</p>';
-    const {data:d,error}=await sb.rpc('owner_stats',{});
+    const [{data:d,error},{data:C}]=await Promise.all([sb.rpc('owner_stats',{}),sb.rpc('owner_counts',{})]);
     if(error){box.querySelector('.empty').textContent='Could not load: '+error.message;return}
-    const T=d.totals, dt=x=>x?new Date(x).toLocaleDateString('en-ZA',{day:'numeric',month:'short'}):'\u2013', dtt=x=>x?new Date(x).toLocaleString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'\u2013';
-    const stat=(v,l)=>'<div class="stat"><b class="num">'+esc(String(v))+'</b><span>'+esc(l)+'</span></div>';
-    let h='<div class="personal-head"><h2 id="h-owner">Owner dashboard</h2><p class="hint">Only you can see this. Updated '+dtt(new Date())+'.</p></div>';
-    h+='<section class="hero" style="margin-top:14px" aria-label="Totals"><div class="hero-stats">'+stat(T.visits_today||0,'visits today')+stat(T.visitors_30,'visitors, last 30 days')+stat(T.accounts,'accounts')+stat(T.active_7,'signed in this week')+stat(T.households+' ('+T.households_2+')','households (with 2 parents)')+stat(T.in_trial,'in free time')+stat(T.paying,'paying')+stat(fmtR(T.income_month),'income this month')+'</div></section>';
+    const T=d.totals, K=C||{}, dt=x=>x?new Date(x).toLocaleDateString('en-ZA',{day:'numeric',month:'short'}):'\u2013', dtt=x=>x?new Date(x).toLocaleString('en-ZA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'\u2013';
+    // A number you can tap to see the people behind it
+    const stat=(v,l,kind)=>kind?'<button type="button" class="stat own-tap" data-kind="'+kind+'" aria-label="'+esc(v+' '+l)+'. Show who"><b class="num">'+esc(String(v))+'</b><span>'+esc(l)+' <span aria-hidden="true">\u203a</span></span></button>':'<div class="stat"><b class="num">'+esc(String(v))+'</b><span>'+esc(l)+'</span></div>';
+    let h='<div class="personal-head"><h2 id="h-owner">Owner dashboard</h2><p class="hint">Only you can see this. Updated '+dtt(new Date())+'. Tap a number with \u203a to see who.</p></div>';
+    h+='<section class="hero" style="margin-top:14px" aria-label="People"><div class="hero-stats">'+
+      stat(K.opened_today??'\u2013','opened Checky today','today')+
+      stat((K.testers_today??'\u2013')+' of '+(K.testers??'\u2013'),'testers today','testers')+
+      stat(K.active_7??'\u2013','used Checky this week','week')+
+      stat(T.accounts,'accounts','accounts')+
+      stat(T.households+' ('+T.households_2+')','households (with 2 parents)','households')+
+      stat(T.in_trial,'in free time','trial')+
+      stat(T.paying,'paying','paying')+
+      stat(fmtR(T.income_month),'income this month')+'</div></section>';
+    h+='<section class="hero" style="margin-top:10px;padding-top:14px;padding-bottom:14px" aria-label="Website"><div class="hero-stats">'+stat(T.visits_today||0,'website visits today')+stat(T.visitors_30,'website visitors, last 30 days')+'</div><p class="hint" style="margin:8px 0 0">Website visits are counted without names, so they can\u2019t show who. \u201cOpened Checky today\u201d shows the signed-in people.</p></section>';
     // 30-day chart: visitors (bars) and sign-ups (yellow dots)
     const days=d.days, W=360, H=150, n=days.length, bw=W/n, mx=Math.max(1,...days.map(x=>Math.max(x.visitors,x.signups)));
     let svg='<svg viewBox="0 0 '+W+' '+(H+24)+'" width="100%" role="img" aria-label="Visitors and sign-ups per day for the last 30 days">';
@@ -3461,16 +3483,37 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       if(i%7===2||i===n-1) svg+='<text x="'+Math.min(W-16,Math.max(16,i*bw+bw/2))+'" y="'+(H+18)+'" fill="#B9B0A6" font-size="11" text-anchor="middle">'+dt(x.day)+'</text>'});
     svg+='</svg>';
     h+='<div class="grid"><section class="panel chrome" aria-labelledby="h-own-chart" style="grid-column:1/-1"><div class="panel-head"><h3 id="h-own-chart">Last 30 days</h3><span class="legend"><span><i style="background:#2EC4EE"></i>Visitors</span><span><i style="background:#FFD21F"></i>Sign-ups</span></span></div>'+svg+'<p class="hint" style="margin:0">Visits are counted anonymously (just a number per day, no names). Counting started on 3 Nov 2026.</p></section>';
-    h+='<section class="panel chrome" aria-labelledby="h-own-test" style="grid-column:1/-1"><div class="panel-head"><h3 id="h-own-test">Testers</h3><span class="hint">'+d.testers.filter(t=>t.signed_up).length+' of '+d.testers.length+' signed up</span></div><div class="table-scroll"><table class="log"><thead><tr><th>Email</th><th>Signed up</th><th>Last sign-in</th><th>Days left</th><th>Household</th></tr></thead><tbody>'+
-      d.testers.map(t=>{const left=t.free_until?Math.max(0,Math.ceil((new Date(t.free_until)-Date.now())/864e5)):null;
-        return '<tr><td>'+esc(t.email)+'</td><td>'+(t.signed_up?dt(t.signed_up)+(t.confirmed?'':' (not confirmed)'):'<span class="pill later">Not yet</span>')+'</td><td>'+dtt(t.last_sign_in)+'</td><td>'+(left==null?(t.signed_up?'starts on first open':'\u2013'):left)+'</td><td>'+(t.households?'Yes':'\u2013')+'</td></tr>'}).join('')+'</tbody></table></div></section>';
-    h+='<section class="panel chrome" aria-labelledby="h-own-recent" style="grid-column:1/-1"><div class="panel-head"><h3 id="h-own-recent">Newest accounts</h3><span class="hint">'+T.confirmed+' of '+T.accounts+' confirmed</span></div><div class="table-scroll"><table class="log"><thead><tr><th>Email</th><th>Signed up</th><th>Last sign-in</th><th></th></tr></thead><tbody>'+
-      d.recent.map(r=>'<tr><td>'+esc(r.email||'')+'</td><td>'+dt(r.signed_up)+'</td><td>'+dtt(r.last_sign_in)+'</td><td>'+(r.tester?'<span class="pill ok">Tester</span>':'')+(r.confirmed?'':' <span class="pill later">Not confirmed</span> <button type="button" class="mini-btn" data-resend="'+esc(r.email||'')+'">Send email again</button>')+'</td></tr>').join('')+'</tbody></table></div></section>';
-    h+='<section class="panel chrome" aria-labelledby="h-own-pay"><div class="panel-head"><h3 id="h-own-pay">Payments</h3><span class="pill '+(T.payments_open?'ok':'later')+'">'+(T.payments_open?'Open':'Early access')+'</span></div><p style="margin:0">Paying now: <strong>'+T.paying+'</strong> ('+T.paying_auto+' renew automatically)<br>Income this month: <strong>'+fmtR(T.income_month)+'</strong><br>Income since launch: <strong>'+fmtR(T.income_total)+'</strong></p><p class="hint" style="margin:0">Amounts before PayFast fees. PayFast pays out to your bank account.</p></section></div>';
+    h+='</div>';
+    h+='<div class="grid" style="margin-top:18px"><section class="panel chrome" aria-labelledby="h-own-pay"><div class="panel-head"><h3 id="h-own-pay">Payments</h3><span class="pill '+(T.payments_open?'ok':'later')+'">'+(T.payments_open?'Open':'Early access')+'</span></div><p style="margin:0">Paying now: <strong>'+T.paying+'</strong> ('+T.paying_auto+' renew automatically)<br>Income this month: <strong>'+fmtR(T.income_month)+'</strong><br>Income since launch: <strong>'+fmtR(T.income_total)+'</strong></p><p class="hint" style="margin:0">Amounts before PayFast fees. PayFast pays out to your bank account.</p></section></div>';
     box.innerHTML=h;
-    box.querySelectorAll('[data-resend]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
-      const {error}=await sb.auth.resend({type:'signup',email:b.dataset.resend,options:{emailRedirectTo:location.origin}});
-      b.textContent=error?(/security purposes|rate/i.test(error.message)?'Wait a minute':'Could not send'):'Sent \u2713'}));
+    box.querySelectorAll('.own-tap').forEach(b=>b.addEventListener('click',()=>openOwnerList(b.dataset.kind)));
+  }
+  const OWN_LISTS={today:'Opened Checky today',testers:'Play Store testers',week:'Used Checky this week',accounts:'All accounts',households:'Households',trial:'In free time',paying:'Paying'};
+  async function openOwnerList(kind){
+    const dlg=$('#owner-dlg'), body=$('#own-list'), q=$('#own-q');
+    $('#own-title').textContent=OWN_LISTS[kind]||'People'; body.innerHTML='<li class="empty">Loading\u2026</li>'; q.value=''; dlg.showModal();
+    const {data,error}=await sb.rpc('owner_people',{p_kind:kind});
+    if(error){body.innerHTML='<li class="empty">Could not load: '+esc(error.message)+'</li>';return}
+    const dt=x=>x?new Date(x).toLocaleDateString('en-ZA',{day:'numeric',month:'short'}):'\u2013', tm=x=>x?new Date(x).toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'}):'', dtt=x=>x?dt(x)+' '+tm(x):'never';
+    const HOW={play:'Play app',home:'home-screen icon',web:'browser'}, how=v=>String(v||'').split(',').filter(Boolean).map(x=>HOW[x]||x).join(', ');
+    const pill=(t,c)=>'<span class="pill '+(c||'ok')+'">'+esc(t)+'</span>';
+    const rows=(data||[]).map(r=>{let t='',m='',side='';
+      if(kind==='today'){t=r.email; m='First '+tm(r.first)+' \u00b7 last '+tm(r.last)+' \u00b7 '+r.opens+(r.opens===1?' open':' opens')+' \u00b7 '+how(r.how); side=r.tester?pill('Tester'):''}
+      else if(kind==='week'){t=r.email; m=r.days+(r.days===1?' day':' days')+' this week \u00b7 last '+dtt(r.last); side=r.tester?pill('Tester'):''}
+      else if(kind==='accounts'){t=r.email; m='Joined '+dt(r.signed_up)+' \u00b7 last opened '+dtt(r.last)+(r.households?'':' \u00b7 no household yet'); side=(r.tester?pill('Tester'):'')+(r.confirmed?'':' '+pill('Not confirmed','later')+' <button type="button" class="mini-btn" data-resend="'+esc(r.email||'')+'">Send email again</button>')}
+      else if(kind==='testers'){t=r.email; m='Last opened '+dtt(r.last)+(r.alerts?'':' \u00b7 alerts not set up'); side=r.today?pill('Today \u2713'):pill('Not yet today','later')}
+      else if(kind==='households'){t=r.label; m=(r.type==='one'?'One home':'Co-parenting')+' \u00b7 made '+dt(r.made)+' \u00b7 '+((r.members||[]).join(', ')||'no members'); side=pill((r.members||[]).length+((r.members||[]).length===1?' person':' people'),(r.members||[]).length>1?'ok':'later')}
+      else if(kind==='trial'){t=r.email; m='Free until '+dt(r.until)}
+      else if(kind==='paying'){t=r.email; m='Paid until '+dt(r.until)+(r.auto?' \u00b7 renews automatically':'')}
+      return {t,m,side,key:(t+' '+m).toLowerCase()}});
+    const draw=()=>{const f=q.value.trim().toLowerCase(), list=rows.filter(r=>!f||r.key.includes(f));
+      $('#own-count').textContent=list.length+(list.length===1?' person':' people')+(kind==='households'?'':'');
+      if(kind==='households') $('#own-count').textContent=list.length+(list.length===1?' household':' households');
+      body.innerHTML=list.length?list.map(r=>'<li class="bill-li"><div class="grow"><span>'+esc(r.t||'')+'</span><div class="meta">'+esc(r.m)+'</div></div><div class="bill-side">'+r.side+'</div></li>').join(''):'<li class="empty">Nobody here yet.</li>';
+      body.querySelectorAll('[data-resend]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
+        const {error}=await sb.auth.resend({type:'signup',email:b.dataset.resend,options:{emailRedirectTo:location.origin}});
+        b.textContent=error?(/security purposes|rate/i.test(error.message)?'Wait a minute':'Could not send'):'Sent \u2713'}))};
+    q.oninput=draw; draw();
   }
   // Free app + paid Premium: only the Premium sections lock when Premium is not paid
   const PREMIUM_PAGES=new Set(['s-money','s-health','s-documents','p-comm','p-spend']); // the Emergency card is always open
