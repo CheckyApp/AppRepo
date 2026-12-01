@@ -295,6 +295,17 @@ table.log td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-n
 .toast.has-undo{pointer-events:auto;display:flex;align-items:center;gap:14px}
 .toast .toast-undo{font:inherit;font-weight:900;background:var(--ink-dark);color:var(--paint);border:0;border-radius:14px;padding:8px 16px;cursor:pointer;min-height:40px}
 .who-line{font-size:.82rem;opacity:.75;margin-top:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.gs-bar{height:10px;border-radius:99px;background:var(--row-lo);overflow:hidden;margin:6px 0 4px}
+.gs-bar i{display:block;height:100%;background:var(--p-green,#3cb371);border-radius:99px;transition:width .4s}
+.gs-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.gs-step{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--row-mid);border:0;border-radius:16px;padding:12px 14px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+.gs-step .gs-tick{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:var(--row-lo)}
+.gs-step.done{opacity:.6;cursor:default}
+.gs-step.done .gs-tick{background:var(--p-green,#3cb371);color:#fff}
+.gs-step b{display:block}
+.gs-step small{display:block;opacity:.8;font-size:.85rem}
+.gs-step .gs-go{margin-left:auto;font-weight:900;opacity:.7}
 body.inside{--bg:#08070A}
 @media (max-width:520px){
   .hero{padding:18px}.panel{padding:14px}
@@ -465,6 +476,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     <nav id="nav" aria-label="Sections"></nav>
     <div class="nav-foot">
       <button type="button" class="nav-row" id="family-btn"><span class="nav-tile g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span><span class="lbl">Household setup</span></button>
+      <button type="button" class="nav-row" id="gs-btn"><span class="nav-tile b" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="lbl">Getting started</span></button>
       <button type="button" class="nav-row" id="nav-owner" data-nav="p-owner" hidden><span class="nav-tile p" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lbl">Owner dashboard</span></button>
       <button type="button" class="nav-row" id="nav-sub" data-nav="p-sub"><span class="nav-tile y" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg></span><span class="lbl">Subscription</span><span class="nav-tag" id="nav-sub-tag" hidden></span></button>
       <button type="button" class="nav-row" id="nav-alerts" data-nav="p-alerts"><span class="nav-tile g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></span><span class="lbl">Alerts on this phone</span></button>
@@ -499,6 +511,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     </section>
 
     <div class="grid">
+      <div id="getting-started" data-page="p-today" style="grid-column:1/-1" hidden></div>
       <div id="pickup-today" data-page="p-today" style="grid-column:1/-1"></div>
       <section class="panel chrome" aria-labelledby="h-today-acts" id="today-acts-card" data-page="p-today">
         <div class="panel-head"><h3 id="h-today-acts">Happening today</h3><span class="hint" id="today-acts-date"></span></div>
@@ -1037,6 +1050,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(USER&&e.target.dataset.id) sb.from('personal_items').update({done:e.target.checked}).eq('id',e.target.dataset.id).then(({error})=>{if(error)toast('Could not save: '+error.message)});
   });
   function updateCounts(){
+    if(typeof renderGettingStarted==='function') setTimeout(renderGettingStarted,0);
     $('#chores-left').textContent=$$('#chores .check:not(:checked)').length;
     const n=$$('#shop .check:not(:checked)').length;
     $('#shop-count').textContent=n; $('#shop-hint').textContent=n+(n===1?' item':' items');
@@ -1142,6 +1156,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
   $('#fam-add-kid').addEventListener('click',()=>{const box=$('#fam-kids'), n=box.children.length; if(n>=9) return; box.appendChild(kidInput(n+1,'')); $('#fam-k'+(n+1)).focus(); $('#fam-add-kid').hidden=n+1>=9});
   $('#family-btn').addEventListener('click',()=>{$('#menu').close(); openFamily(false)});
+  $('#gs-btn').addEventListener('click',()=>{$('#menu').close(); if(USER) lsSet('checky.gs.'+USER.id,null); showPage('p-today'); renderGettingStarted(); const g=$('#getting-started'); if(g&&!g.hidden) g.scrollIntoView({behavior:'smooth',block:'start'}); else toast('Sign in to see your Getting started steps.')});
   $('#fam-copy').addEventListener('click',()=>{const c=FAM.code||'';
     navigator.clipboard.writeText(c).then(()=>toast('Code copied')).catch(()=>{const r=document.createRange();r.selectNodeContents($('#fam-code'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast('Code selected: copy it')})});
   $('#fam-join-btn').addEventListener('click',async()=>{
@@ -1250,6 +1265,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     return li;
   }
   function renderToday(){
+    if(typeof renderGettingStarted==='function') setTimeout(renderGettingStarted,0);
     const list=$('#today-acts'); if(!list) return;
     const items=ACTS.filter(a=>onDate(a,now)).sort(byTime);
     $('#today-acts-date').textContent=short(now);
@@ -1344,7 +1360,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   });
   $('#add-act-home').addEventListener('click',()=>openAct(null));
   $('#see-week').addEventListener('click',()=>showPage('s-activities'));
-  let currentCat=null; const refreshCat=()=>{if(currentCat&&!$('#shared').hidden) showCat(currentCat); if(typeof renderPersonalComm==='function') try{renderPersonalComm()}catch(e){} if(typeof renderPetsCard==='function') try{renderPetsCard(); if(!$('#pets').hidden) renderPets()}catch(e){console.error(e)} if(typeof renderEmergency==='function'&&typeof NAVCUR!=='undefined'&&NAVCUR==='s-emergency') try{renderEmergency()}catch(e){}};
+  let currentCat=null; const refreshCat=()=>{ if(typeof renderGettingStarted==='function') setTimeout(renderGettingStarted,0);if(currentCat&&!$('#shared').hidden) showCat(currentCat); if(typeof renderPersonalComm==='function') try{renderPersonalComm()}catch(e){} if(typeof renderPetsCard==='function') try{renderPetsCard(); if(!$('#pets').hidden) renderPets()}catch(e){console.error(e)} if(typeof renderEmergency==='function'&&typeof NAVCUR!=='undefined'&&NAVCUR==='s-emergency') try{renderEmergency()}catch(e){}};
 
   // ---------- Bills (private to each person) ----------
   const fmtR=n=>{const [i,c]=(Math.round(Number(n||0)*100)/100).toFixed(2).split('.');return 'R '+i.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+(c==='00'?'':','+c)};
@@ -2915,6 +2931,33 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       } else if(sub){ await savePushSub(sub); pushFlag(sub.endpoint) }
     }catch(e){}
     renderAlerts(); renderAlertsFix();
+  }
+  // ---------- Getting started: a checklist on the Home page that ticks itself off ----------
+  function gsSteps(){
+    const two=FAM.type!=='one', items=$$('#chores li .check, #shop li .check').length;
+    const steps=[
+      {k:'kids',title:"Add your children's names",why:'So everything in Checky shows their real names.',done:!/^Child \d$/.test(FAM.c1||''),go:()=>openFamily(false)},
+      pushSupported()&&!(onIOS()&&!installedApp())?{k:'alerts',title:'Set up alerts',why:'Get reminders for activities, birthdays and approvals.',done:Notification.permission==='granted'&&lsGet('checky.pushv')===PUSH_V,go:()=>alertsSetup(null)}:null,
+      {k:'act',title:'Add an activity',why:'Sport, lessons or anything that happens every week.',done:ACTS.length>0,go:()=>{showPage('s-activities'); if(typeof openAct==='function') openAct(null,{})}},
+      {k:'bday',title:'Add a birthday',why:'Checky reminds you a week before and on the day.',done:(RECS.fevents||[]).some(r=>r.kind==='birthday'),go:()=>openRecord('fevents',null,{preset:{kind:'birthday',repeat:'yearly',remind:'week,day',color:'pink',on_date:todayIso()}})},
+      {k:'list',title:'Add something to Chores or Shopping',why:'Tick things off as you go.',done:items>0,go:()=>showPage('p-shop')},
+      FAM.id?{k:'invite',title:two?'Invite the other parent':'Invite your partner',why:two?'Share the calendar, school and pickups, with approvals for changes.':'Share the family calendar, chores and shopping.',done:(SCH.members||1)>1,go:()=>openFamily(false)}:null,
+      {k:'app',title:'Put Checky on your phone',why:'Install it from the Play Store, or add it to your home screen.',done:installedApp()||OPEN_PLAY,go:()=>{location.href='install.html'}}];
+    return steps.filter(Boolean)}
+  function renderGettingStarted(){
+    const box=$('#getting-started'); if(!box) return;
+    const key=USER?'checky.gs.'+USER.id:null;
+    if(!USER||!key||lsGet(key)==='hidden'){box.hidden=true; box.innerHTML=''; return}
+    let steps; try{steps=gsSteps()}catch(e){box.hidden=true; return}
+    const n=steps.filter(x=>x.done).length, all=n===steps.length;
+    if(all&&lsGet(key)==='finished'){box.hidden=true; box.innerHTML=''; return}
+    box.hidden=false;
+    box.innerHTML='<section class="panel chrome rim-blue" aria-labelledby="h-gs"><div class="panel-head"><h3 id="h-gs">'+(all?'🎉 You\'re all set!':'🚀 Getting started')+'</h3><button type="button" class="btn ghost small" id="gs-hide">'+(all?'Close':'Hide')+'</button></div>'+
+      '<p class="hint" style="margin:0">'+(all?'You\'ve set up everything. Checky is ready for your family.':n+' of '+steps.length+' done. Tap a step to do it.')+'</p>'+
+      '<div class="gs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="'+steps.length+'" aria-valuenow="'+n+'" aria-label="Getting started progress"><i style="width:'+Math.round(n/steps.length*100)+'%"></i></div>'+
+      (all?'':'<ul class="gs-list">'+steps.map((x,i)=>'<li><button type="button" class="gs-step'+(x.done?' done':'')+'" data-i="'+i+'"'+(x.done?' aria-disabled="true"':'')+'><span class="gs-tick" aria-hidden="true">'+(x.done?'✓':(i+1))+'</span><span><b>'+esc(x.title)+(x.done?'<span class="sr-only"> (done)</span>':'')+'</b><small>'+esc(x.why)+'</small></span>'+(x.done?'':'<span class="gs-go" aria-hidden="true">›</span>')+'</button></li>').join('')+'</ul>')+'</section>';
+    $('#gs-hide').addEventListener('click',()=>{lsSet(key,all?'finished':'hidden'); renderGettingStarted(); if(!all) toast('Hidden. You can bring it back in the menu under "Getting started".')});
+    box.querySelectorAll('.gs-step:not(.done)').forEach(b=>b.addEventListener('click',()=>{try{steps[+b.dataset.i].go()}catch(e){}}));
   }
   // Banner on the home page until this phone has done the new alerts set-up
   function renderAlertsFix(){
