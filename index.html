@@ -301,6 +301,12 @@ table.log td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-n
 .ph-steps summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
 .ph-steps ol{margin:8px 0 4px;padding-left:1.3em;display:grid;gap:6px;line-height:1.4}
 #phone-dialog .dlg{max-height:85vh;overflow:auto}
+#own-list{display:flex;flex-direction:column;gap:8px}
+#own-list li{flex:0 0 auto;align-items:flex-start;border-radius:20px;padding:12px 16px}
+#own-list .grow > span{font-weight:800;overflow-wrap:anywhere}
+#own-list .meta{overflow-wrap:anywhere;line-height:1.45;margin-top:2px}
+#own-list .meta div{margin-top:2px}
+#own-list .bill-side{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 button.stat.own-tap{font:inherit;color:inherit;text-align:left;border:0;cursor:pointer;box-shadow:inset 0 0 0 2px var(--p-blue,#2EC4EE)}
 button.stat.own-tap:hover{filter:brightness(1.15)}
 .gs-bar{height:10px;border-radius:99px;background:var(--row-lo);overflow:hidden;margin:6px 0 4px}
@@ -3502,14 +3508,14 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       else if(kind==='week'){t=r.email; m=r.days+(r.days===1?' day':' days')+' this week \u00b7 last '+dtt(r.last); side=r.tester?pill('Tester'):''}
       else if(kind==='accounts'){t=r.email; m='Joined '+dt(r.signed_up)+' \u00b7 last opened '+dtt(r.last)+(r.households?'':' \u00b7 no household yet'); side=(r.tester?pill('Tester'):'')+(r.confirmed?'':' '+pill('Not confirmed','later')+' <button type="button" class="mini-btn" data-resend="'+esc(r.email||'')+'">Send email again</button>')}
       else if(kind==='testers'){t=r.email; m='Last opened '+dtt(r.last)+(r.alerts?'':' \u00b7 alerts not set up'); side=r.today?pill('Today \u2713'):pill('Not yet today','later')}
-      else if(kind==='households'){t=r.label; m=(r.type==='one'?'One home':'Co-parenting')+' \u00b7 made '+dt(r.made)+' \u00b7 '+((r.members||[]).join(', ')||'no members'); side=pill((r.members||[]).length+((r.members||[]).length===1?' person':' people'),(r.members||[]).length>1?'ok':'later')}
+      else if(kind==='households'){t=r.label; m=(r.type==='one'?'One home':'Co-parenting')+' \u00b7 made '+dt(r.made); r._lines=(r.members||[]).length?r.members:['No members yet']; side=pill((r.members||[]).length+((r.members||[]).length===1?' person':' people'),(r.members||[]).length>1?'ok':'later')}
       else if(kind==='trial'){t=r.email; m='Free until '+dt(r.until)}
       else if(kind==='paying'){t=r.email; m='Paid until '+dt(r.until)+(r.auto?' \u00b7 renews automatically':'')}
-      return {t,m,side,key:(t+' '+m).toLowerCase()}});
+      return {t,m,side,lines:r._lines||[],key:(t+' '+m+' '+(r._lines||[]).join(' ')).toLowerCase()}});
     const draw=()=>{const f=q.value.trim().toLowerCase(), list=rows.filter(r=>!f||r.key.includes(f));
       $('#own-count').textContent=list.length+(list.length===1?' person':' people')+(kind==='households'?'':'');
       if(kind==='households') $('#own-count').textContent=list.length+(list.length===1?' household':' households');
-      body.innerHTML=list.length?list.map(r=>'<li class="bill-li"><div class="grow"><span>'+esc(r.t||'')+'</span><div class="meta">'+esc(r.m)+'</div></div><div class="bill-side">'+r.side+'</div></li>').join(''):'<li class="empty">Nobody here yet.</li>';
+      body.innerHTML=list.length?list.map(r=>'<li class="bill-li"><div class="grow"><span>'+esc(r.t||'')+'</span><div class="meta">'+esc(r.m)+r.lines.map(x=>'<div>\u2022 '+esc(x)+'</div>').join('')+'</div></div>'+(r.side?'<div class="bill-side">'+r.side+'</div>':'')+'</li>').join(''):'<li class="empty">Nobody here yet.</li>';
       body.querySelectorAll('[data-resend]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
         const {error}=await sb.auth.resend({type:'signup',email:b.dataset.resend,options:{emailRedirectTo:location.origin}});
         b.textContent=error?(/security purposes|rate/i.test(error.message)?'Wait a minute':'Could not send'):'Sent \u2713'}))};
