@@ -1147,24 +1147,32 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
   // Edit or delete a chore / shopping item (fix a spelling mistake, change it, or remove it)
   function addEditBtn(li){ if(li.querySelector('.item-edit')||li.classList.contains('empty')) return; const sp=li.querySelector('.grow > span'); if(!sp) return;
-    const b=document.createElement('button'); b.type='button'; b.className='mini-btn item-edit'; b.textContent='Edit'; b.setAttribute('aria-label','Edit '+sp.textContent); li.appendChild(b) }
+    const b=document.createElement('button'); b.type='button'; b.className='mini-btn item-edit'; b.textContent='Edit'; b.setAttribute('aria-label','Edit '+sp.textContent);
+    const d=document.createElement('button'); d.type='button'; d.className='mini-btn danger item-del'; d.textContent='Delete'; d.setAttribute('aria-label','Delete '+sp.textContent);
+    li.append(b,d) }
+  // Delete a chore or shopping item, with Undo
+  async function deleteItem(li){
+    const sp=li.querySelector('.grow > span'), cb=li.querySelector('.check'), id=cb&&cb.dataset.id, old=sp?sp.textContent:'';
+    let gone=null; if(USER&&id){const {data,error}=await sb.from('personal_items').delete().eq('id',id).select(); if(error){toast('Could not delete: '+error.message);return} gone=data&&data[0]}
+    const ulp=li.parentNode, nxt=li.nextSibling; li.remove(); updateCounts();
+    toastUndo('Deleted "'+old+'"',async()=>{ if(gone){await restoreRow('personal_items',gone); await loadPersonal()} else ulp.insertBefore(li,nxt); updateCounts(); toast('Brought back "'+old+'"')})}
   $$('#chores li, #shop li').forEach(addEditBtn);
   $('#add-slip').addEventListener('click',()=>{ if(ACCESS&&ACCESS.locked){showPage('p-spend');return} openRecord('spend',null,{preset:{spent_on:todayIso(),category:'Groceries'}}) });
   document.addEventListener('click',async e=>{
+    const db=e.target.closest('.item-del'); if(db){ deleteItem(db.closest('li')); return }
     const eb=e.target.closest('.item-edit'); if(!eb) return;
     const li=eb.closest('li'), grow=li.querySelector('.grow'), sp=grow.querySelector('span'), cb=li.querySelector('.check'), id=cb&&cb.dataset.id, old=sp.textContent;
     const f=document.createElement('form'); f.className='item-edit-form';
     f.innerHTML='<input aria-label="Change the wording" maxlength="200" spellcheck="true" autocapitalize="sentences"><button class="mini-btn" type="submit">Save</button><button class="mini-btn danger" type="button" data-a="del">Delete</button><button class="mini-btn" type="button" data-a="cancel">Cancel</button>';
-    const inp=f.querySelector('input'); inp.value=old; grow.hidden=true; eb.hidden=true; li.insertBefore(f,eb); inp.focus(); inp.select();
-    const close=()=>{f.remove(); grow.hidden=false; eb.hidden=false; eb.focus()};
+    const delb=li.querySelector('.item-del');
+    const inp=f.querySelector('input'); inp.value=old; grow.hidden=true; eb.hidden=true; if(delb) delb.hidden=true; li.insertBefore(f,eb); inp.focus(); inp.select();
+    const close=()=>{f.remove(); grow.hidden=false; eb.hidden=false; if(delb) delb.hidden=false; eb.focus()};
     f.addEventListener('submit',async ev=>{ev.preventDefault(); const v=inp.value.trim(); if(!v){inp.focus();return} if(v===old){close();return}
       if(USER&&id){const {error}=await sb.from('personal_items').update({body:v}).eq('id',id); if(error){toast('Could not save: '+error.message);return}}
-      sp.textContent=v; if(cb) cb.setAttribute('aria-label',v); eb.setAttribute('aria-label','Edit '+v); close(); toast('Changed to "'+v+'"')});
+      sp.textContent=v; if(cb) cb.setAttribute('aria-label',v); eb.setAttribute('aria-label','Edit '+v); if(delb) delb.setAttribute('aria-label','Delete '+v); close(); toast('Changed to "'+v+'"')});
     f.addEventListener('click',async ev=>{const a=ev.target.dataset&&ev.target.dataset.a; if(!a) return;
       if(a==='cancel'){close();return}
-      if(a==='del'){ let gone=null; if(USER&&id){const {data,error}=await sb.from('personal_items').delete().eq('id',id).select(); if(error){toast('Could not delete: '+error.message);return} gone=data&&data[0]}
-        const ulp=li.parentNode, nxt=li.nextSibling; li.remove(); updateCounts();
-        toastUndo('Deleted "'+old+'"',async()=>{ if(gone){await restoreRow('personal_items',gone); await loadPersonal()} else {close(); ulp.insertBefore(li,nxt)} updateCounts(); toast('Brought back "'+old+'"')})}});
+      if(a==='del'){ close(); deleteItem(li) }});
   });
   async function addItem(list,input,ul){
     const v=input.value.trim(); if(!v) return; input.value='';
