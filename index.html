@@ -321,6 +321,8 @@ button.stat.own-tap:hover{filter:brightness(1.15)}
 .gs-step .gs-go{margin-left:auto;font-weight:900;opacity:.7}
 .gs-row{display:flex;gap:6px;align-items:stretch}
 .gs-row .gs-step{flex:1;min-width:0}
+.gs-side{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
+.gs-side .gs-skip{flex:1}
 .gs-skip{flex:0 0 auto;font:inherit;font-size:.8rem;font-weight:700;color:var(--ink-soft);background:transparent;border:0;border-radius:14px;padding:0 10px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);max-width:78px;line-height:1.2}
 .gs-step.done[data-i]:not([aria-disabled]){cursor:pointer}
 body.inside{--bg:#08070A}
@@ -1245,7 +1247,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(!USER){m.hidden=false;m.textContent='Sign in first, then send a test.';return}
     if(!pushSupported()||Notification.permission!=='granted'||!(await currentSub())){ m.hidden=false; m.innerHTML='Alerts aren\'t set up on this phone yet. '; const b=document.createElement('button'); b.type='button'; b.className='btn small'; b.textContent='Set up alerts'; b.addEventListener('click',()=>alertsSetup(m)); m.appendChild(b); return }
     const {error}=await sb.rpc('test_notification'); m.hidden=false; m.textContent=error?'Could not send: '+error.message:'Test sent! It should pop up within a few seconds. If it doesn\'t, check steps 1 to 4 again.'});
-  $('#gs-btn').addEventListener('click',()=>{$('#menu').close(); if(USER) lsSet('checky.gs.'+USER.id,null); showPage('p-today'); renderGettingStarted(); const g=$('#getting-started'); if(g&&!g.hidden) g.scrollIntoView({behavior:'smooth',block:'start'}); else toast('Sign in to see your Getting started steps.')});
+  $('#gs-btn').addEventListener('click',()=>{$('#menu').close(); if(USER){lsSet('checky.gs.'+USER.id,null); lsSet('checky.gs.later.'+USER.id,null)} showPage('p-today'); renderGettingStarted(); const g=$('#getting-started'); if(g&&!g.hidden) g.scrollIntoView({behavior:'smooth',block:'start'}); else toast('Sign in to see your Getting started steps.')});
   $('#fam-copy').addEventListener('click',()=>{const c=FAM.code||'';
     navigator.clipboard.writeText(c).then(()=>toast('Code copied')).catch(()=>{const r=document.createRange();r.selectNodeContents($('#fam-code'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast('Code selected: copy it')})});
   $('#fam-join-btn').addEventListener('click',async()=>{
@@ -3041,19 +3043,27 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     let steps; try{steps=gsSteps()}catch(e){box.hidden=true; return}
     const skipKey='checky.gs.skip.'+USER.id, skip=new Set(String(lsGet(skipKey)||'').split(',').filter(Boolean));
     steps.forEach(x=>{x.skipped=!x.done&&skip.has(x.k); if(x.skipped) x.done=true});
+    // "Later": the step hides for 3 days, then comes back by itself
+    const laterKey='checky.gs.later.'+USER.id; let later={}; try{later=JSON.parse(lsGet(laterKey)||'{}')}catch(e){}
+    const now=Date.now(); steps.forEach(x=>{x.later=!x.done&&later[x.k]>now});
+    const parked=steps.filter(x=>x.later);
+    if(parked.length&&steps.every(x=>x.done||x.later)){box.hidden=true; box.innerHTML=''; return}
     const n=steps.filter(x=>x.done).length, all=n===steps.length;
     if(all&&lsGet(key)==='finished'){box.hidden=true; box.innerHTML=''; return}
     box.hidden=false;
     box.innerHTML='<section class="panel chrome rim-blue" aria-labelledby="h-gs"><div class="panel-head"><h3 id="h-gs">'+(all?'🎉 You\'re all set!':'🚀 Getting started')+'</h3><button type="button" class="btn ghost small" id="gs-hide">'+(all?'Close':'Hide')+'</button></div>'+
       '<p class="hint" style="margin:0">'+(all?'You\'ve set up everything. Checky is ready for your family.':n+' of '+steps.length+' done. Tap a step to do it.')+'</p>'+
       '<div class="gs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="'+steps.length+'" aria-valuenow="'+n+'" aria-label="Getting started progress"><i style="width:'+Math.round(n/steps.length*100)+'%"></i></div>'+
-      (all?'':'<ul class="gs-list">'+steps.map((x,i)=>'<li class="gs-row"><button type="button" class="gs-step'+(x.done?' done':'')+'" data-i="'+i+'"'+(x.done&&!x.skipped?' aria-disabled="true"':'')+'><span class="gs-tick" aria-hidden="true">'+(x.skipped?'–':x.done?'✓':(i+1))+'</span><span><b>'+esc(x.title)+(x.done?'<span class="sr-only"> ('+(x.skipped?'not needed':'done')+')</span>':'')+'</b><small>'+(x.skipped?'Not needed. Tap to bring it back.':esc(x.why))+'</small></span>'+(x.done?'':'<span class="gs-go" aria-hidden="true">›</span>')+'</button>'+(x.done?'':'<button type="button" class="gs-skip" data-skip="'+x.k+'" aria-label="'+esc(x.title)+': not needed">Not needed</button>')+'</li>').join('')+'</ul>')+'</section>';
+      (all?'':'<ul class="gs-list">'+steps.map((x,i)=>x.later?'':'<li class="gs-row"><button type="button" class="gs-step'+(x.done?' done':'')+'" data-i="'+i+'"'+(x.done&&!x.skipped?' aria-disabled="true"':'')+'><span class="gs-tick" aria-hidden="true">'+(x.skipped?'–':x.done?'✓':(i+1))+'</span><span><b>'+esc(x.title)+(x.done?'<span class="sr-only"> ('+(x.skipped?'not needed':'done')+')</span>':'')+'</b><small>'+(x.skipped?'Not needed. Tap to bring it back.':esc(x.why))+'</small></span>'+(x.done?'':'<span class="gs-go" aria-hidden="true">›</span>')+'</button>'+(x.done?'':'<span class="gs-side"><button type="button" class="gs-skip" data-later="'+x.k+'" aria-label="'+esc(x.title)+': remind me later">⏰ Later</button><button type="button" class="gs-skip" data-skip="'+x.k+'" aria-label="'+esc(x.title)+': not needed">Not needed</button></span>')+'</li>').join('')+'</ul>'+
+      (parked.length?'<p class="hint" style="margin:8px 0 0">⏰ '+parked.length+(parked.length===1?' step':' steps')+' saved for later. '+(parked.length===1?'It comes':'They come')+' back on '+new Date(Math.min(...parked.map(x=>later[x.k]))).toLocaleDateString('en-ZA',{weekday:'short',day:'numeric',month:'short'})+'. <button type="button" class="mini-btn" id="gs-now">Show now</button></p>':''))+'</section>';
     $('#gs-hide').addEventListener('click',()=>{lsSet(key,all?'finished':'hidden'); renderGettingStarted(); if(!all) toast('Hidden. You can bring it back in the menu under "Getting started".')});
     const saveSkip=()=>lsSet(skipKey,[...skip].join(',')||null);
     box.querySelectorAll('.gs-step').forEach(b=>b.addEventListener('click',()=>{const x=steps[+b.dataset.i];
       if(x.skipped){skip.delete(x.k); saveSkip(); renderGettingStarted(); return}
       if(!x.done) try{x.go()}catch(e){}}));
-    box.querySelectorAll('.gs-skip').forEach(b=>b.addEventListener('click',()=>{skip.add(b.dataset.skip); saveSkip(); renderGettingStarted(); toast('Marked as not needed. Tap the step to bring it back.')}));
+    box.querySelectorAll('[data-skip]').forEach(b=>b.addEventListener('click',()=>{skip.add(b.dataset.skip); saveSkip(); renderGettingStarted(); toast('Marked as not needed. Tap the step to bring it back.')}));
+    box.querySelectorAll('[data-later]').forEach(b=>b.addEventListener('click',()=>{later[b.dataset.later]=Date.now()+3*864e5; lsSet(laterKey,JSON.stringify(later)); renderGettingStarted(); toast('Okay! We\'ll remind you in 3 days.')}));
+    const gn=$('#gs-now'); if(gn) gn.addEventListener('click',()=>{lsSet(laterKey,null); renderGettingStarted()});
   }
   // Banner on the home page until this phone has done the new alerts set-up
   function renderAlertsFix(){
