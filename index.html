@@ -319,6 +319,10 @@ button.stat.own-tap:hover{filter:brightness(1.15)}
 .gs-step b{display:block}
 .gs-step small{display:block;opacity:.8;font-size:.85rem}
 .gs-step .gs-go{margin-left:auto;font-weight:900;opacity:.7}
+.gs-row{display:flex;gap:6px;align-items:stretch}
+.gs-row .gs-step{flex:1;min-width:0}
+.gs-skip{flex:0 0 auto;font:inherit;font-size:.8rem;font-weight:700;color:var(--ink-soft);background:transparent;border:0;border-radius:14px;padding:0 10px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);max-width:78px;line-height:1.2}
+.gs-step.done[data-i]:not([aria-disabled]){cursor:pointer}
 body.inside{--bg:#08070A}
 @media (max-width:520px){
   .hero{padding:18px}.panel{padding:14px}
@@ -3035,15 +3039,21 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const key=USER?'checky.gs.'+USER.id:null;
     if(!USER||!key||lsGet(key)==='hidden'){box.hidden=true; box.innerHTML=''; return}
     let steps; try{steps=gsSteps()}catch(e){box.hidden=true; return}
+    const skipKey='checky.gs.skip.'+USER.id, skip=new Set(String(lsGet(skipKey)||'').split(',').filter(Boolean));
+    steps.forEach(x=>{x.skipped=!x.done&&skip.has(x.k); if(x.skipped) x.done=true});
     const n=steps.filter(x=>x.done).length, all=n===steps.length;
     if(all&&lsGet(key)==='finished'){box.hidden=true; box.innerHTML=''; return}
     box.hidden=false;
     box.innerHTML='<section class="panel chrome rim-blue" aria-labelledby="h-gs"><div class="panel-head"><h3 id="h-gs">'+(all?'🎉 You\'re all set!':'🚀 Getting started')+'</h3><button type="button" class="btn ghost small" id="gs-hide">'+(all?'Close':'Hide')+'</button></div>'+
       '<p class="hint" style="margin:0">'+(all?'You\'ve set up everything. Checky is ready for your family.':n+' of '+steps.length+' done. Tap a step to do it.')+'</p>'+
       '<div class="gs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="'+steps.length+'" aria-valuenow="'+n+'" aria-label="Getting started progress"><i style="width:'+Math.round(n/steps.length*100)+'%"></i></div>'+
-      (all?'':'<ul class="gs-list">'+steps.map((x,i)=>'<li><button type="button" class="gs-step'+(x.done?' done':'')+'" data-i="'+i+'"'+(x.done?' aria-disabled="true"':'')+'><span class="gs-tick" aria-hidden="true">'+(x.done?'✓':(i+1))+'</span><span><b>'+esc(x.title)+(x.done?'<span class="sr-only"> (done)</span>':'')+'</b><small>'+esc(x.why)+'</small></span>'+(x.done?'':'<span class="gs-go" aria-hidden="true">›</span>')+'</button></li>').join('')+'</ul>')+'</section>';
+      (all?'':'<ul class="gs-list">'+steps.map((x,i)=>'<li class="gs-row"><button type="button" class="gs-step'+(x.done?' done':'')+'" data-i="'+i+'"'+(x.done&&!x.skipped?' aria-disabled="true"':'')+'><span class="gs-tick" aria-hidden="true">'+(x.skipped?'–':x.done?'✓':(i+1))+'</span><span><b>'+esc(x.title)+(x.done?'<span class="sr-only"> ('+(x.skipped?'not needed':'done')+')</span>':'')+'</b><small>'+(x.skipped?'Not needed. Tap to bring it back.':esc(x.why))+'</small></span>'+(x.done?'':'<span class="gs-go" aria-hidden="true">›</span>')+'</button>'+(x.done?'':'<button type="button" class="gs-skip" data-skip="'+x.k+'" aria-label="'+esc(x.title)+': not needed">Not needed</button>')+'</li>').join('')+'</ul>')+'</section>';
     $('#gs-hide').addEventListener('click',()=>{lsSet(key,all?'finished':'hidden'); renderGettingStarted(); if(!all) toast('Hidden. You can bring it back in the menu under "Getting started".')});
-    box.querySelectorAll('.gs-step:not(.done)').forEach(b=>b.addEventListener('click',()=>{try{steps[+b.dataset.i].go()}catch(e){}}));
+    const saveSkip=()=>lsSet(skipKey,[...skip].join(',')||null);
+    box.querySelectorAll('.gs-step').forEach(b=>b.addEventListener('click',()=>{const x=steps[+b.dataset.i];
+      if(x.skipped){skip.delete(x.k); saveSkip(); renderGettingStarted(); return}
+      if(!x.done) try{x.go()}catch(e){}}));
+    box.querySelectorAll('.gs-skip').forEach(b=>b.addEventListener('click',()=>{skip.add(b.dataset.skip); saveSkip(); renderGettingStarted(); toast('Marked as not needed. Tap the step to bring it back.')}));
   }
   // Banner on the home page until this phone has done the new alerts set-up
   function renderAlertsFix(){
