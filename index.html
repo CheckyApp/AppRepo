@@ -496,6 +496,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     <div class="nav-foot">
       <button type="button" class="nav-row" id="family-btn"><span class="nav-tile g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span><span class="lbl">Household setup</span></button>
       <button type="button" class="nav-row" id="gs-btn"><span class="nav-tile b" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="lbl">Getting started</span></button>
+      <button type="button" class="nav-row" id="feedback-btn"><span class="nav-tile p" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="lbl">Send feedback</span></button>
       <button type="button" class="nav-row" id="phone-btn"><span class="nav-tile o" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span><span class="lbl">Phone settings help</span></button>
       <button type="button" class="nav-row" id="nav-owner" data-nav="p-owner" hidden><span class="nav-tile p" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="lbl">Owner dashboard</span></button>
       <button type="button" class="nav-row" id="nav-sub" data-nav="p-sub"><span class="nav-tile y" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg></span><span class="lbl">Subscription</span><span class="nav-tag" id="nav-sub-tag" hidden></span></button>
@@ -1249,6 +1250,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   const phoneDlg=$('#phone-dialog');
   function openPhoneHelp(){ const m=$('#ph-msg'); if(m){m.hidden=true;m.innerHTML=''} phoneDlg.showModal() }
   $('#phone-btn').addEventListener('click',()=>{$('#menu').close(); openPhoneHelp()});
+  // Feedback through the Play Store, so Google sees it in Play Console
+  $('#feedback-btn').addEventListener('click',()=>{$('#menu').close();
+    toast('Opening CheckyApp in the Play Store. Scroll down to the tester section and write your feedback there. Thank you! 💛',7000);
+    setTimeout(()=>{location.href='https://play.google.com/store/apps/details?id=za.co.checkyapp.app'},1500)});
   $('#ph-close').addEventListener('click',()=>phoneDlg.close());
   $('#ph-done').addEventListener('click',()=>{lsSet('checky.phoneok','1'); phoneDlg.close(); toast('Great! Your phone is set up for Checky. ✓'); renderGettingStarted()});
   $('#ph-test').addEventListener('click',async()=>{const m=$('#ph-msg');
