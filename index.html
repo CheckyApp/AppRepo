@@ -3437,7 +3437,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   function updatePayBar(){
     const bar=$('#pay-bar'), tag=$('#nav-sub-tag'); if(!bar) return;
     const a=ACCESS, left=a&&daysUntil(a.access_until);
-    const show=!!(a&&a.live&&a.open&&!a.locked&&!a.auto_renew&&left!=null&&left<=4&&NAVCUR!=='p-sub');
+    const show=!OPEN_PLAY&&!!(a&&a.live&&a.open&&!a.locked&&!a.auto_renew&&left!=null&&left<=4&&NAVCUR!=='p-sub');
     bar.hidden=!show; if(show) $('#pay-bar-btn').innerHTML='<span>'+(a.status==='trial'?'Your free Premium '+(a.tester?'(tester)':'trial'):'Your Premium')+' ends in '+left+(left===1?' day':' days')+'</span><span aria-hidden="true">Choose a plan ›</span>';
     if(tag){const t=a&&a.lifetime?'Free for life':a&&a.locked?'Premium paused':a&&a.live&&a.status==='trial'?(left!=null?left+' days left':'Trial'):''; tag.hidden=!t; tag.textContent=t}
   }
@@ -3462,6 +3462,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
   function renderSub(){
     const box=$('#sub-body'); if(!box) return; const a=ACCESS;
+    // Play Store app: no outside payments (Google Play policy). Premium stays free here until Google Play Billing is added.
+    if(OPEN_PLAY){ box.innerHTML='<div class="personal-head"><h2 id="h-sub">Premium</h2><p class="hint">Money, Health, Documents, Communication and Spending &amp; slips.</p></div><section class="panel chrome rim-blue" style="margin-top:18px" aria-labelledby="h-sub-play"><div class="panel-head"><h3 id="h-sub-play">Free while we test</h3></div><p style="margin:0">Premium is <strong>free</strong> for you in the Play Store app while Checky is being tested. Enjoy! \ud83d\udc9b</p></section>'; return }
     let h='<div class="personal-head"><h2 id="h-sub">Subscription</h2><p class="hint">Checky is free. <strong>Premium</strong> (Money, Health, Documents and Communication) is R80 a month or R800 a year. Each parent pays for their own account.</p></div>';
     if(!USER) h+='<p class="empty">Sign in to see your subscription.</p>';
     else if(!a) h+='<p class="empty">Loading…</p>';
