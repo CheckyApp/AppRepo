@@ -309,6 +309,17 @@ table.log td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-n
 #own-list .bill-side{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 button.stat.own-tap{font:inherit;color:inherit;text-align:left;border:0;cursor:pointer;box-shadow:inset 0 0 0 2px var(--p-blue,#2EC4EE)}
 button.stat.own-tap:hover{filter:brightness(1.15)}
+.beh-kid{margin:10px 0 14px}
+.beh-kid-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.beh-kid-head span{font-weight:800;font-size:.9rem}
+.beh-bars{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;align-items:end;height:130px}
+.beh-bar{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;height:100%;background:transparent;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;min-width:0}
+.beh-stack{flex:1;display:flex;flex-direction:column;justify-content:flex-end;border-radius:10px;overflow:hidden;background:var(--row-lo)}
+.beh-stack i{display:block;min-height:4px}
+.beh-stack .beh-none{height:0;min-height:0}
+.beh-lbl{font-size:.72rem;text-align:center;margin-top:4px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.beh-bar.sel .beh-stack{box-shadow:0 0 0 2px var(--paint)}
+.mini-btn.on{background:var(--paint);color:var(--ink-dark)}
 .gs-bar{height:10px;border-radius:99px;background:var(--row-lo);overflow:hidden;margin:6px 0 4px}
 .gs-bar i{display:block;height:100%;background:var(--p-green,#3cb371);border-radius:99px;transition:width .4s}
 .gs-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
@@ -2475,43 +2486,71 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
           return patchRecord('whohas',r,{returned_on:null})}}}}});
   const BELONG_KEYS=['belong','whohas'];
   const loadBelongings=()=>Promise.all(BELONG_KEYS.map(loadList));
-  // ---------- Behaviour diary: good moments and hard ones (tantrums, bad days), at home and at school ----------
-  const BEH_KIND={good:'😊 Good moment',hard:'😣 Hard moment',note:'📝 Just a note'};
-  const BEH_TAGS=[['Tantrum','Tantrum'],['Crying','Crying'],['Angry','Angry or aggressive'],['Not listening','Not listening'],['Sad or anxious','Sad or anxious'],['Bad sleep','Bad sleep'],['Screen time','Screen time'],
-    ['Kind','Kind or helpful'],['Listened well','Listened well'],['Did chores','Did chores'],['Brave','Brave'],['Shared','Shared'],['Good at school','Good at school'],['Trouble at school','Trouble at school']];
+  // ---------- Behaviour diary: one colour-coded list of behaviours (green good, orange mild, red serious) + a chart per child ----------
+  const BEH_LIST={
+    good:['Kind or helpful','Listened well','Shared','Did chores without being asked','Brave','Calmed down by themselves','Good at school','Good sleep','Tried something new'],
+    mild:['Not listening','Whining or moaning','Grumpy or moody','Arguing back',"Didn't want to share",'Too much screen time','Bad sleep',"Didn't want to do homework"],
+    serious:['Tantrum or meltdown','Hitting, kicking or biting','Shouting or swearing','Breaking things','Lying','Very sad or anxious','Trouble at school','Running away or hiding']};
+  const BEH_DOT={good:'🟢',mild:'🟠',serious:'🔴',note:'📝'}, BEH_NAME={good:'Green',mild:'Orange',serious:'Red',note:'Note'};
+  const BEH_COL={good:'#3cb371',mild:'#f5a623',serious:'#e5484d'};
+  const behLevel=(x,r)=>{if(!x) return null; if(x==='__other') return (r&&r.custom_level)||'mild'; for(const l in BEH_LIST) if(BEH_LIST[l].includes(x)) return l; return 'mild'};
+  const behOpts=()=>[['','— Choose —'],...['good','mild','serious'].flatMap(l=>BEH_LIST[l].map(x=>[x,BEH_DOT[l]+' '+x])),['__other','✏️ Other (type your own)']];
+  const behNames=r=>[r.b1,r.b2,r.b3].filter(Boolean).map(x=>x==='__other'?(r.custom_text||'Other'):x);
+  const behKind=r=>{const ls=[r.b1,r.b2,r.b3].filter(Boolean).map(x=>behLevel(x,r)); return ls.includes('serious')?'serious':ls.includes('mild')?'mild':ls.includes('good')?'good':(r.kind==='hard'?'serious':r.kind||'note')};
   const BEH_MOOD=[['','—'],['😄 Happy','😄 Happy'],['🙂 Okay','🙂 Okay'],['😴 Tired','😴 Tired'],['😢 Sad','😢 Sad'],['😠 Angry','😠 Angry'],['😟 Worried','😟 Worried']];
+  const anyOther=v=>[v.b1,v.b2,v.b3].includes('__other');
   defineList({key:'behave',table:'behaviour_log',noun:'entry',plural:'behaviour',
     fields:[
       {k:'child',label:'Child (tick all that apply)',type:'checks',join:true,options:()=>KIDS().map(k=>[k,nm(k)]),def:()=>[CHILD]},
       {k:'log_date',label:'Date',type:'date',req:true,def:()=>todayIso(),reqMsg:'Choose the date.'},
-      {k:'kind',label:'What kind of moment?',type:'select',options:Object.entries(BEH_KIND),def:'good'},
-      {k:'tags',label:'What happened? (tick any)',type:'checks',join:true,options:BEH_TAGS},
+      {k:'b1',label:'Behaviour (🟢 green good · 🟠 orange mild · 🔴 red serious)',type:'select',options:behOpts,def:''},
+      {k:'b2',label:'Another behaviour (optional)',type:'select',options:behOpts,def:'',showIf:v=>!!v.b1},
+      {k:'b3',label:'One more (optional)',type:'select',options:behOpts,def:'',showIf:v=>!!v.b2},
+      {k:'custom_text',label:'Your own behaviour',max:60,ph:'e.g. Refused to get in the car',showIf:anyOther},
+      {k:'custom_level',label:'Colour for your own behaviour',type:'select',options:[['good','🟢 Green'],['mild','🟠 Orange'],['serious','🔴 Red']],def:'mild',showIf:anyOther},
       {k:'mood',label:'Mood',type:'select',options:BEH_MOOD,def:''},
-      {k:'stars',label:'Stars earned',type:'select',options:[['','None'],['1','⭐'],['2','⭐⭐'],['3','⭐⭐⭐'],['4','⭐⭐⭐⭐'],['5','⭐⭐⭐⭐⭐']],def:'',showIf:v=>v.kind==='good'},
-      {k:'notes',label:'Notes (what happened, what helped)',type:'longtext',max:1000,ph:'e.g. Tantrum after school, calmed down after a snack and a hug'},
+      {k:'stars',label:'Stars earned',type:'select',options:[['','None'],['1','⭐'],['2','⭐⭐'],['3','⭐⭐⭐'],['4','⭐⭐⭐⭐'],['5','⭐⭐⭐⭐⭐']],def:'',showIf:v=>[v.b1,v.b2,v.b3].some(x=>behLevel(x,v)==='good')},
+      {k:'notes',label:'Notes (what happened, what helped)',type:'longtext',max:1000,ph:'e.g. Meltdown after school, calmed down after a snack and a hug'},
       {k:'visibility',label:'Who can see it',type:'select',options:()=>[['family',FAM.type==='two'?'Both parents (shared)':'Everyone in the family'],['me','Only me (private)']],def:()=>FAM.type==='two'?'me':'family'}],
-    validate:r=>{if(!r.child) return 'Tick at least one child.'; if(r.kind!=='good') r.stars=null; if(r.stars==='') r.stars=null; if(r.stars!=null) r.stars=+r.stars; if(r.mood==='') r.mood=null;
-      if(!r.tags&&!r.notes&&!r.mood) return 'Tick what happened, choose a mood or add a note.'; return null},
+    validate:r=>{if(!r.child) return 'Tick at least one child.';
+      ['b1','b2','b3','mood','stars'].forEach(k=>{if(r[k]==='') r[k]=null});
+      if(!r.b1){r.b2=null;r.b3=null} if(!r.b2) r.b3=null;
+      if(anyOther(r)){const t=(r.custom_text||'').trim(); if(!t) return 'Type your own behaviour.'; r.custom_text=t} else {r.custom_text=null; r.custom_level=null}
+      if(!r.b1&&!r.notes&&!r.mood) return 'Choose a behaviour, a mood or add a note.';
+      r.kind=behKind(r); r.tags=behNames(r).join(', ')||null;
+      if(r.stars!=null) r.stars=+r.stars; if(r.kind!=='good'&&!behNames(r).some((x,i)=>behLevel([r.b1,r.b2,r.b3].filter(Boolean)[i],r)==='good')) r.stars=null; return null},
     sort:(a,b)=>(b.log_date||'').localeCompare(a.log_date||'')||String(b.created_at||'').localeCompare(String(a.created_at||'')),
-    item:r=>({title:(BEH_KIND[r.kind]||'').split(' ')[0]+' '+(r.tags?String(r.tags).split(',').join(', '):(BEH_KIND[r.kind]||'').replace(/^\S+\s/,''))+(r.stars?' · '+'⭐'.repeat(r.stars):''),
-      meta:[kidsText(r.child),dmy(r.log_date),r.mood,r.visibility==='me'?'🔒 Only you':'',r.notes]})});
+    item:r=>{const k=behKind(r), n=behNames(r); return {title:BEH_DOT[k]+' '+(n.length?n.join(' + '):(r.tags||'Note'))+(r.stars?' · '+'⭐'.repeat(r.stars):''),
+      meta:[kidsText(r.child),dmy(r.log_date),r.mood,r.visibility==='me'?'🔒 Only you':'',r.notes]}}});
+  let BEH_SPAN=7, BEH_DAY=null; // chart: 7 days or 4 weeks; BEH_DAY = {from,to,label} when a bar is tapped
+  function behCounts(rows){const c={good:0,mild:0,serious:0}; rows.forEach(r=>{const k=behKind(r); if(c[k]!=null) c[k]++}); return c}
   function renderBehaviour(body){
     const head=document.createElement('div'); head.className='personal-head';
-    head.innerHTML='<h2 id="h-beh">Behaviour</h2><p class="hint">Write down good moments and hard ones (tantrums, a bad day, worries), at home and at school. Over time you see patterns and what helps. '+(FAM.type==='two'?'Entries start as <strong>Only me</strong>; choose <strong>Both parents</strong> to share one.':'')+'</p>';
+    head.innerHTML='<h2 id="h-beh">Behaviour</h2><p class="hint">Write down the good moments and the hard ones, at home and at school. The chart shows each child\'s days in colour: 🟢 green good · 🟠 orange mild · 🔴 red serious. '+(FAM.type==='two'?'Entries start as <strong>Only me</strong>; choose <strong>Both parents</strong> to share one.':'')+'</p>';
     const wrap=document.createElement('div'); wrap.className='grid';
-    // This week per child: good vs hard moments, stars, most common hard moments
-    const t=todayIso(), from=new Date(new Date(t+'T12:00')-6*864e5).toISOString().slice(0,10);
-    const sum=document.createElement('section'); sum.className='panel chrome'; sum.setAttribute('aria-labelledby','h-behsum');
-    let h='<div class="panel-head"><h3 id="h-behsum">Last 7 days</h3></div><ul class="spend-sum">';
-    KIDS().forEach(k=>{const rows=(RECS.behave||[]).filter(r=>String(r.child||'').split(',').includes(k)&&r.log_date>=from&&r.log_date<=t);
-      const good=rows.filter(r=>r.kind==='good').length, hard=rows.filter(r=>r.kind==='hard').length, stars=rows.reduce((a,r)=>a+(+r.stars||0),0);
-      const tc={}; rows.filter(r=>r.kind==='hard').forEach(r=>String(r.tags||'').split(',').filter(Boolean).forEach(x=>{tc[x]=(tc[x]||0)+1}));
-      const top=Object.entries(tc).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([x,n])=>x+' ×'+n).join(', ');
-      h+='<li><span><strong>'+esc(nm(k))+'</strong>'+(top?'<br><small>Hard: '+esc(top)+'</small>':'')+'</span><b>😊 '+good+' · 😣 '+hard+(stars?' · ⭐ '+stars:'')+'</b></li>'});
-    h+='</ul><p class="hint" style="margin:8px 0 0">Tip: note what helped on a hard day. It makes the next one easier.</p>';
-    sum.innerHTML=h;
-    wrap.append(sum, listPanel('behave',{id:'h-behlist',title:'Diary',add:'Add',empty:'Nothing written yet. Tap Add after a good moment or a hard one.',wide:true,preset:{log_date:todayIso()}}));
-    body.append(head,wrap);
+    const t=todayIso(), dAdd=(d,n)=>new Date(new Date(d+'T12:00').getTime()+n*864e5).toISOString().slice(0,10);
+    const buckets=BEH_SPAN===7?[...Array(7)].map((_,i)=>{const d=dAdd(t,i-6); return {from:d,to:d,label:new Date(d+'T12:00').toLocaleDateString('en-ZA',{weekday:'short'}),long:dmy(d)}})
+      :[...Array(4)].map((_,i)=>{const to=dAdd(t,-(3-i)*7), from=dAdd(to,-6); return {from,to,label:i===3?'This wk':(3-i)+' wk ago',long:dmy(from)+' – '+dmy(to)}});
+    const sec=document.createElement('section'); sec.className='panel chrome'; sec.setAttribute('aria-labelledby','h-behchart'); sec.style.gridColumn='1/-1';
+    let h='<div class="panel-head"><h3 id="h-behchart">How the days went</h3><div class="month-nav"><button type="button" class="mini-btn'+(BEH_SPAN===7?' on':'')+'" data-span="7" aria-pressed="'+(BEH_SPAN===7)+'">7 days</button><button type="button" class="mini-btn'+(BEH_SPAN===28?' on':'')+'" data-span="28" aria-pressed="'+(BEH_SPAN===28)+'">4 weeks</button></div></div>';
+    h+='<p class="hint" style="margin:0 0 8px">Tap a bar to see what happened.</p>';
+    KIDS().forEach(k=>{
+      const kidRows=(RECS.behave||[]).filter(r=>String(r.child||'').split(',').includes(k));
+      const per=buckets.map(b=>({b,c:behCounts(kidRows.filter(r=>r.log_date>=b.from&&r.log_date<=b.to))}));
+      const max=Math.max(1,...per.map(p=>p.c.good+p.c.mild+p.c.serious));
+      const tot=behCounts(kidRows.filter(r=>r.log_date>=buckets[0].from&&r.log_date<=t)), stars=kidRows.filter(r=>r.log_date>=buckets[0].from&&r.log_date<=t).reduce((a,r)=>a+(+r.stars||0),0);
+      h+='<div class="beh-kid"><div class="beh-kid-head"><strong>'+esc(nm(k))+'</strong><span>🟢 '+tot.good+' · 🟠 '+tot.mild+' · 🔴 '+tot.serious+(stars?' · ⭐ '+stars:'')+'</span></div><div class="beh-bars" role="group" aria-label="'+esc(nm(k))+' chart">';
+      per.forEach(({b,c})=>{const n=c.good+c.mild+c.serious, seg=(l)=>c[l]?'<i style="height:'+(c[l]/max*100)+'%;background:'+BEH_COL[l]+'"></i>':'';
+        const sel=BEH_DAY&&BEH_DAY.kid===k&&BEH_DAY.from===b.from;
+        h+='<button type="button" class="beh-bar'+(sel?' sel':'')+'" data-kid="'+k+'" data-from="'+b.from+'" data-to="'+b.to+'" data-long="'+esc(b.long)+'" aria-label="'+esc(nm(k)+', '+b.long+': '+c.good+' green, '+c.mild+' orange, '+c.serious+' red')+'"><span class="beh-stack">'+(n?seg('serious')+seg('mild')+seg('good'):'<i class="beh-none"></i>')+'</span><span class="beh-lbl">'+esc(b.label)+'</span></button>'});
+      h+='</div></div>'});
+    sec.innerHTML=h;
+    sec.querySelectorAll('[data-span]').forEach(b=>b.addEventListener('click',()=>{BEH_SPAN=+b.dataset.span; BEH_DAY=null; refreshCat()}));
+    sec.querySelectorAll('.beh-bar').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset; BEH_DAY=BEH_DAY&&BEH_DAY.kid===d.kid&&BEH_DAY.from===d.from?null:{kid:d.kid,from:d.from,to:d.to,long:d.long}; refreshCat()}));
+    const filt=BEH_DAY?(r=>String(r.child||'').split(',').includes(BEH_DAY.kid)&&r.log_date>=BEH_DAY.from&&r.log_date<=BEH_DAY.to):null;
+    const list=listPanel('behave',{id:'h-behlist',title:BEH_DAY?'Diary: '+nm(BEH_DAY.kid)+', '+BEH_DAY.long:'Diary',add:'Add',empty:BEH_DAY?'Nothing written for this day.':'Nothing written yet. Tap Add after a good moment or a hard one.',wide:true,filter:filt,preset:{log_date:BEH_DAY&&BEH_DAY.from===BEH_DAY.to?BEH_DAY.from:todayIso()}});
+    if(BEH_DAY){const p=document.createElement('p'); p.className='hint'; p.style.margin='0 0 8px'; p.innerHTML='<button type="button" class="mini-btn" id="beh-all">Show all days</button>'; const hd=list.querySelector('.panel-head'); if(hd) hd.after(p); p.querySelector('#beh-all').addEventListener('click',()=>{BEH_DAY=null; refreshCat()})}
+    wrap.append(sec,list); body.append(head,wrap);
   }
   function renderBelongings(body){
     const wrap=document.createElement('div'); wrap.className='grid';
