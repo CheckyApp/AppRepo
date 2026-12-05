@@ -2475,6 +2475,44 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
           return patchRecord('whohas',r,{returned_on:null})}}}}});
   const BELONG_KEYS=['belong','whohas'];
   const loadBelongings=()=>Promise.all(BELONG_KEYS.map(loadList));
+  // ---------- Behaviour diary: good moments and hard ones (tantrums, bad days), at home and at school ----------
+  const BEH_KIND={good:'😊 Good moment',hard:'😣 Hard moment',note:'📝 Just a note'};
+  const BEH_TAGS=[['Tantrum','Tantrum'],['Crying','Crying'],['Angry','Angry or aggressive'],['Not listening','Not listening'],['Sad or anxious','Sad or anxious'],['Bad sleep','Bad sleep'],['Screen time','Screen time'],
+    ['Kind','Kind or helpful'],['Listened well','Listened well'],['Did chores','Did chores'],['Brave','Brave'],['Shared','Shared'],['Good at school','Good at school'],['Trouble at school','Trouble at school']];
+  const BEH_MOOD=[['','—'],['😄 Happy','😄 Happy'],['🙂 Okay','🙂 Okay'],['😴 Tired','😴 Tired'],['😢 Sad','😢 Sad'],['😠 Angry','😠 Angry'],['😟 Worried','😟 Worried']];
+  defineList({key:'behave',table:'behaviour_log',noun:'entry',plural:'behaviour',
+    fields:[
+      {k:'child',label:'Child (tick all that apply)',type:'checks',join:true,options:()=>KIDS().map(k=>[k,nm(k)]),def:()=>[CHILD]},
+      {k:'log_date',label:'Date',type:'date',req:true,def:()=>todayIso(),reqMsg:'Choose the date.'},
+      {k:'kind',label:'What kind of moment?',type:'select',options:Object.entries(BEH_KIND),def:'good'},
+      {k:'tags',label:'What happened? (tick any)',type:'checks',join:true,options:BEH_TAGS},
+      {k:'mood',label:'Mood',type:'select',options:BEH_MOOD,def:''},
+      {k:'stars',label:'Stars earned',type:'select',options:[['','None'],['1','⭐'],['2','⭐⭐'],['3','⭐⭐⭐'],['4','⭐⭐⭐⭐'],['5','⭐⭐⭐⭐⭐']],def:'',showIf:v=>v.kind==='good'},
+      {k:'notes',label:'Notes (what happened, what helped)',type:'longtext',max:1000,ph:'e.g. Tantrum after school, calmed down after a snack and a hug'},
+      {k:'visibility',label:'Who can see it',type:'select',options:()=>[['family',FAM.type==='two'?'Both parents (shared)':'Everyone in the family'],['me','Only me (private)']],def:()=>FAM.type==='two'?'me':'family'}],
+    validate:r=>{if(!r.child) return 'Tick at least one child.'; if(r.kind!=='good') r.stars=null; if(r.stars==='') r.stars=null; if(r.stars!=null) r.stars=+r.stars; if(r.mood==='') r.mood=null;
+      if(!r.tags&&!r.notes&&!r.mood) return 'Tick what happened, choose a mood or add a note.'; return null},
+    sort:(a,b)=>(b.log_date||'').localeCompare(a.log_date||'')||String(b.created_at||'').localeCompare(String(a.created_at||'')),
+    item:r=>({title:(BEH_KIND[r.kind]||'').split(' ')[0]+' '+(r.tags?String(r.tags).split(',').join(', '):(BEH_KIND[r.kind]||'').replace(/^\S+\s/,''))+(r.stars?' · '+'⭐'.repeat(r.stars):''),
+      meta:[kidsText(r.child),dmy(r.log_date),r.mood,r.visibility==='me'?'🔒 Only you':'',r.notes]})});
+  function renderBehaviour(body){
+    const head=document.createElement('div'); head.className='personal-head';
+    head.innerHTML='<h2 id="h-beh">Behaviour</h2><p class="hint">Write down good moments and hard ones (tantrums, a bad day, worries), at home and at school. Over time you see patterns and what helps. '+(FAM.type==='two'?'Entries start as <strong>Only me</strong>; choose <strong>Both parents</strong> to share one.':'')+'</p>';
+    const wrap=document.createElement('div'); wrap.className='grid';
+    // This week per child: good vs hard moments, stars, most common hard moments
+    const t=todayIso(), from=new Date(new Date(t+'T12:00')-6*864e5).toISOString().slice(0,10);
+    const sum=document.createElement('section'); sum.className='panel chrome'; sum.setAttribute('aria-labelledby','h-behsum');
+    let h='<div class="panel-head"><h3 id="h-behsum">Last 7 days</h3></div><ul class="spend-sum">';
+    KIDS().forEach(k=>{const rows=(RECS.behave||[]).filter(r=>String(r.child||'').split(',').includes(k)&&r.log_date>=from&&r.log_date<=t);
+      const good=rows.filter(r=>r.kind==='good').length, hard=rows.filter(r=>r.kind==='hard').length, stars=rows.reduce((a,r)=>a+(+r.stars||0),0);
+      const tc={}; rows.filter(r=>r.kind==='hard').forEach(r=>String(r.tags||'').split(',').filter(Boolean).forEach(x=>{tc[x]=(tc[x]||0)+1}));
+      const top=Object.entries(tc).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([x,n])=>x+' ×'+n).join(', ');
+      h+='<li><span><strong>'+esc(nm(k))+'</strong>'+(top?'<br><small>Hard: '+esc(top)+'</small>':'')+'</span><b>😊 '+good+' · 😣 '+hard+(stars?' · ⭐ '+stars:'')+'</b></li>'});
+    h+='</ul><p class="hint" style="margin:8px 0 0">Tip: note what helped on a hard day. It makes the next one easier.</p>';
+    sum.innerHTML=h;
+    wrap.append(sum, listPanel('behave',{id:'h-behlist',title:'Diary',add:'Add',empty:'Nothing written yet. Tap Add after a good moment or a hard one.',wide:true,preset:{log_date:todayIso()}}));
+    body.append(head,wrap);
+  }
   function renderBelongings(body){
     const wrap=document.createElement('div'); wrap.className='grid';
     const panel=(cat,id,title,empty)=>listPanel('belong',{id,title,add:'Add',empty,filter:r=>r.category===cat,preset:{category:cat}});
@@ -3202,7 +3240,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const kc={}; KIDCOLS.forEach(k=>{kc[k]=f[k]||null});
     Object.assign(FAM,{id:f.id,type:f.family_type,p1:f.p1,p2:f.p2,...kc,kids:f.kids||2,label:f.label||null,cal_name:f.cal_name||null,me:role||FAM.me,code:f.invite_code});
     store.set('checky.household',f.id);
-    applyNames(); await Promise.all([loadActs(),loadNotes(),loadSchedule(),loadSchool(),loadHolidays(),loadBelongings(),loadPremium(),loadChanges()]);
+    applyNames(); await Promise.all([loadActs(),loadNotes(),loadSchedule(),loadSchool(),loadHolidays(),loadBelongings(),loadList('behave'),loadPremium(),loadChanges()]);
     if(CHANNEL) sb.removeChannel(CHANNEL);
     CHANNEL=sb.channel('family-'+f.id)
       .on('postgres_changes',{event:'*',schema:'public',table:'activities',filter:'family_id=eq.'+f.id},()=>loadActs())
@@ -3218,6 +3256,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       .on('postgres_changes',{event:'*',schema:'public',table:'trips',filter:'family_id=eq.'+f.id},()=>reloadList('trips'))
       .on('postgres_changes',{event:'*',schema:'public',table:'belongings',filter:'family_id=eq.'+f.id},()=>reloadList('belong'))
       .on('postgres_changes',{event:'*',schema:'public',table:'who_has',filter:'family_id=eq.'+f.id},()=>reloadList('whohas'))
+      .on('postgres_changes',{event:'*',schema:'public',table:'behaviour_log',filter:'family_id=eq.'+f.id},()=>reloadList('behave'))
       .on('postgres_changes',{event:'*',schema:'public',table:'money_entries',filter:'family_id=eq.'+f.id},()=>reloadList('money'))
       .on('postgres_changes',{event:'*',schema:'public',table:'health_records',filter:'family_id=eq.'+f.id},()=>reloadList('health'))
       .on('postgres_changes',{event:'*',schema:'public',table:'documents',filter:'family_id=eq.'+f.id},()=>reloadList('docs'))
@@ -3261,7 +3300,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
   const cats=[
     {id:'today',name:'Today'},{id:'activities',name:'Activities'},{id:'schedule',name:'Schedule'},{id:'school',name:'School'},
-    {id:'belongings',name:'Belongings'},{id:'holidays',name:'Holidays'},
+    {id:'belongings',name:'Belongings'},{id:'holidays',name:'Holidays'},{id:'behaviour',name:'Behaviour'},
     {id:'money',name:'Money',prem:1},
     {id:'health',name:'Health',prem:1},{id:'documents',name:'Documents',prem:1}
   ];
@@ -3280,6 +3319,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(c.id==='school'){renderSchool(body);return}
     if(c.id==='holidays'){renderHolidays(body);return}
     if(c.id==='belongings'){renderBelongings(body);return}
+    if(c.id==='behaviour'){renderBehaviour(body);return}
     const tpl=document.getElementById('tpl-'+c.id);
     if(PREMIUM_PREVIEW){const R={money:renderMoney,health:renderHealth,documents:renderDocs}[c.id]; if(R){R(body);applyNames();return}}
     if(c.prem||!tpl){
@@ -3636,7 +3676,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
         {id:'s-schedule',label:calName(),ic:'cal',t:'b'},
         {id:'s-school',label:'School',ic:'book',t:'y'},
         {id:'s-holidays',label:'Holidays',ic:'sun',t:'o'},
-        {id:'s-belongings',label:'Belongings',ic:'bag',t:'p'}]},
+        {id:'s-belongings',label:'Belongings',ic:'bag',t:'p'},
+        {id:'s-behaviour',label:'Behaviour',ic:'star',t:'y',tag:'New'}]},
       {group:(one?'Family':'Shared')+' · Premium',items:[
         {id:'s-money',label:'Money',ic:'money',t:'y',tag:'Premium'},
         {id:'s-health',label:'Health',ic:'heart',t:'p',tag:'Premium'},
