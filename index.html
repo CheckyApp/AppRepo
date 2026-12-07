@@ -227,6 +227,16 @@ input::placeholder,textarea::placeholder{color:#7D756D}
 .prem-note{margin:18px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .photo-dlg{padding:12px;background:#000;width:min(900px,calc(100% - 16px))}
 .photo-dlg img{display:block;width:100%;max-height:80vh;object-fit:contain;border-radius:12px;margin-bottom:10px}
+.week-view{display:grid;gap:8px}
+.wk-day{border-radius:14px;padding:8px 10px;background:var(--row-hi);box-shadow:inset 0 0 0 1px var(--line)}
+.wk-day.today{box-shadow:inset 0 0 0 2px var(--p-yellow)}
+.wk-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wk-head .wk-date{font-weight:800;flex:1;min-width:0}
+.wk-par{font-size:.8rem;color:var(--ink-soft);display:inline-flex;align-items:center;gap:6px}
+.wk-par i{display:inline-block;width:12px;height:12px;border-radius:50%}
+.wk-day .list{margin-top:6px}
+.wk-day .list li.empty{padding:4px 0}
+.cal-mode{margin-right:4px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.84rem;color:var(--ink-soft)}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 
@@ -1599,8 +1609,9 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const t=iso(now), hasDays=Object.keys(SCH.days).length>0, last=lastPlanned();
     // Calendar
     const calSec=document.createElement('section'); calSec.className='panel chrome'; calSec.setAttribute('aria-labelledby','h-cal');
-    const mLabel=calMonth.toLocaleDateString('en-ZA',{month:'long',year:'numeric'});
-    calSec.innerHTML='<div class="panel-head"><h3 id="h-cal">'+esc(calName())+' <button type="button" class="mini-btn cal-rename" aria-label="Rename this Calendar">Rename</button></h3><div class="cal-nav"><button type="button" class="mini-btn" id="cal-prev" aria-label="Previous month">‹</button><b>'+esc(mLabel)+'</b><button type="button" class="mini-btn" id="cal-next" aria-label="Next month">›</button></div></div>'+
+    const WK=CAL_MODE==='week'&&!PAINT; if(WK&&!CAL_WEEK) CAL_WEEK=mondayOf(t);
+    const mLabel=WK?weekLabel(CAL_WEEK):calMonth.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}), unit=WK?'week':'month';
+    calSec.innerHTML='<div class="panel-head"><h3 id="h-cal">'+esc(calName())+' <button type="button" class="mini-btn cal-rename" aria-label="Rename this Calendar">Rename</button></h3><div class="cal-nav">'+(PAINT?'':modeBtns())+'<button type="button" class="mini-btn" id="cal-prev" aria-label="Previous '+unit+'">‹</button><b>'+esc(mLabel)+'</b><button type="button" class="mini-btn" id="cal-next" aria-label="Next '+unit+'">›</button></div></div>'+
       '<div class="legend"><span><i style="background:var(--mother)"></i>'+esc(nm('p1'))+'</span><span><i style="background:var(--father)"></i>'+esc(nm('p2'))+'</span><span><i style="box-shadow:inset 0 0 0 2px var(--p-yellow)"></i>Today</span><span><i style="outline:2px dashed var(--p-yellow);outline-offset:-2px"></i>Waiting for approval</span></div>'+
       (PAINT?'<div class="paint-bar" role="group" aria-label="Colour days for"><span class="hint">Colour days for:</span><button type="button" class="brush" data-b="p1" aria-pressed="'+(PAINT.brush==='p1')+'"><i style="background:var(--mother)"></i>'+esc(nm('p1'))+'</button><button type="button" class="brush" data-b="p2" aria-pressed="'+(PAINT.brush==='p2')+'"><i style="background:var(--father)"></i>'+esc(nm('p2'))+'</button><button type="button" class="brush" data-b="" aria-pressed="'+(PAINT.brush==='')+'">Clear</button></div>':'')+'<div class="table-scroll"><table class="cal has-bars" id="cal"></table></div><div id="cal-foot" style="display:grid;gap:10px"></div>';
     const pendingDays=new Set(); SCH.reqs.filter(r=>r.status==='pending').forEach(r=>{for(let d=r.from_date;d<=r.to_date;d=iso(addDays(new Date(d+'T12:00'),1))) pendingDays.add(d)});
@@ -1616,7 +1627,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       }
       html+='</tr>';
     }
-    calSec.querySelector('#cal').innerHTML=html+'</tbody>';
+    if(WK){const ts=calSec.querySelector('.table-scroll'); ts.replaceWith(weekView(CAL_WEEK,{parent:shownParent}))} else calSec.querySelector('#cal').innerHTML=html+'</tbody>';
     const foot=calSec.querySelector('#cal-foot');
     if(PAINT){
       const n=Object.keys(PAINT.changes).length, lock=(SCH.members||1)>1;
@@ -1669,8 +1680,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       cl.appendChild(li);
     });
     wrap.append(calSec,comingUpPanel(true),birthdaysPanel(),reqSec,hoSec,chSec); body.appendChild(wrap);
-    calSec.querySelector('.cal-rename').addEventListener('click',()=>openRecord('calname',null)); calSec.querySelector('#cal-prev').addEventListener('click',()=>{calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1);refreshCat()});
-    calSec.querySelector('#cal-next').addEventListener('click',()=>{calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+1,1);refreshCat()});
+    calSec.querySelector('.cal-rename').addEventListener('click',()=>openRecord('calname',null)); bindModeBtns(calSec,()=>t);
+    const wkMove=n=>{CAL_WEEK=iso(addDays(new Date(CAL_WEEK+'T12:00'),n*7)); calMonth=monthOfWeek(CAL_WEEK); refreshCat()};
+    calSec.querySelector('#cal-prev').addEventListener('click',()=>{if(WK) return wkMove(-1); calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1);refreshCat()});
+    calSec.querySelector('#cal-next').addEventListener('click',()=>{if(WK) return wkMove(1); calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+1,1);refreshCat()});
     calSec.querySelectorAll('.day').forEach(b=>b.addEventListener('click',()=>{
       const d=b.dataset.d, filled=!!SCH.days[d], locked=(SCH.members||1)>1&&hasDays;
       if(PAINT){
@@ -2286,6 +2299,28 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     li.querySelector('.grow span').textContent=(opts.noTime||!i.time?'':i.time+' · ')+i.title; li.querySelector('.meta').textContent=opts.meta||i.sub;
     if(i.rec||i.act){const b=document.createElement('button'); b.type='button'; b.className='mini-btn'; b.textContent='Edit'; b.setAttribute('aria-label','Edit '+i.title); b.addEventListener('click',()=>i.rec?openRecord('fevents',i.rec):openAct(i.act)); li.querySelector('.bill-side').appendChild(b)}
     return li}
+  // Week view (tester feedback): Month or Week, remembered on this phone
+  let CAL_MODE=(()=>{try{return localStorage.getItem('checky.calmode')==='week'?'week':'month'}catch(e){return 'month'}})(), CAL_WEEK=null;
+  const mondayOf=d=>{const x=new Date(d+'T12:00'); return iso(addDays(x,-((x.getDay()+6)%7)))};
+  const monthOfWeek=ws=>{const th=addDays(new Date(ws+'T12:00'),3); return new Date(th.getFullYear(),th.getMonth(),1)};
+  function weekLabel(ws){const a=new Date(ws+'T12:00'), b=addDays(a,6), f=o=>o.getDate()+' '+o.toLocaleDateString('en-ZA',{month:'short'}).replace('.','');
+    return f(a)+' – '+f(b)+(b.getFullYear()!==new Date().getFullYear()?' '+b.getFullYear():'')}
+  function modeBtns(){return '<div class="month-nav cal-mode" role="group" aria-label="Calendar view"><button type="button" class="mini-btn'+(CAL_MODE==='month'?' on':'')+'" data-mode="month" aria-pressed="'+(CAL_MODE==='month')+'">Month</button><button type="button" class="mini-btn'+(CAL_MODE==='week'?' on':'')+'" data-mode="week" aria-pressed="'+(CAL_MODE==='week')+'">Week</button></div>'}
+  function bindModeBtns(root,startDay){root.querySelectorAll('.cal-mode [data-mode]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.mode; if(m===CAL_MODE) return;
+    CAL_MODE=m; try{localStorage.setItem('checky.calmode',m)}catch(e){} if(m==='week') CAL_WEEK=mondayOf(startDay()); refreshCat()}))}
+  function weekView(ws,opts={}){
+    const box=document.createElement('div'); box.className='week-view'; const t=todayIso();
+    for(let k=0;k<7;k++){const dt=addDays(new Date(ws+'T12:00'),k), d=iso(dt), its=calItems(d), p=opts.parent?opts.parent(d):null;
+      const day=document.createElement('div'); day.className='wk-day'+(d===t?' today':'');
+      const long=dt.toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'});
+      day.innerHTML='<div class="wk-head"><span class="wk-date"></span>'+(p?'<span class="wk-par"><i style="background:var('+(p==='p1'?'--mother':'--father')+')"></i><span></span></span>':'')+'<button type="button" class="mini-btn wk-add">Add</button></div><ul class="list"></ul>';
+      day.querySelector('.wk-date').textContent=dt.toLocaleDateString('en-ZA',{weekday:'short'}).replace('.','')+' '+dt.getDate()+' '+dt.toLocaleDateString('en-ZA',{month:'short'}).replace('.','')+(d===t?' · Today':'');
+      if(p) day.querySelector('.wk-par span').textContent='With '+nm(p);
+      day.querySelector('.wk-add').setAttribute('aria-label','Add to Calendar on '+long);
+      day.querySelector('.wk-add').addEventListener('click',()=>openRecord('fevents',null,{preset:{on_date:d}}));
+      const ul=day.querySelector('ul'); if(!its.length) ul.innerHTML='<li class="empty">Nothing planned</li>'; its.forEach(i=>ul.appendChild(calLi(i)));
+      box.appendChild(day)}
+    return box}
   function comingUpPanel(withAdd){
     const up=document.createElement('section'); up.className='panel chrome'; up.setAttribute('aria-labelledby','h-fup');
     up.innerHTML='<div class="panel-head"><h3 id="h-fup">Coming up</h3>'+(withAdd?'<button type="button" class="btn small" id="cup-add">Add to Calendar</button>':'<span class="hint">Next 30 days</span>')+'</div>'+(withAdd?'<p class="hint" style="margin:0">Next 30 days: activities, school dates, exams and your own dates, in the colours you chose.</p>':'')+'<ul class="list"></ul>';
@@ -2308,9 +2343,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const wrap=document.createElement('div'), t=todayIso(); wrap.className='grid';
     if(!FCAL_DAY) FCAL_DAY=t;
     const sec=document.createElement('section'); sec.className='panel chrome'; sec.style.gridColumn='1/-1'; sec.setAttribute('aria-labelledby','h-fcal');
-    const mLabel=fcalMonth.toLocaleDateString('en-ZA',{month:'long',year:'numeric'});
-    sec.innerHTML='<div class="panel-head"><h3 id="h-fcal">'+esc(calName())+' <button type="button" class="mini-btn cal-rename" aria-label="Rename this Calendar">Rename</button></h3><div class="cal-nav"><button type="button" class="mini-btn" id="fcal-prev" aria-label="Previous month">‹</button><b>'+esc(mLabel)+'</b><button type="button" class="mini-btn" id="fcal-next" aria-label="Next month">›</button></div></div>'+
-      '<p class="hint" style="margin:0">Your own dates, activities, school dates, exams and holidays, all in one place. Tap a day to see it or add something.</p><div class="table-scroll"><table class="cal fcal has-bars" id="fcal"></table></div>';
+    const WK=CAL_MODE==='week'; if(WK&&!CAL_WEEK) CAL_WEEK=mondayOf(FCAL_DAY);
+    const mLabel=WK?weekLabel(CAL_WEEK):fcalMonth.toLocaleDateString('en-ZA',{month:'long',year:'numeric'}), unit=WK?'week':'month';
+    sec.innerHTML='<div class="panel-head"><h3 id="h-fcal">'+esc(calName())+' <button type="button" class="mini-btn cal-rename" aria-label="Rename this Calendar">Rename</button></h3><div class="cal-nav">'+modeBtns()+'<button type="button" class="mini-btn" id="fcal-prev" aria-label="Previous '+unit+'">‹</button><b>'+esc(mLabel)+'</b><button type="button" class="mini-btn" id="fcal-next" aria-label="Next '+unit+'">›</button></div></div>'+
+      '<p class="hint" style="margin:0">Your own dates, activities, school dates, exams and holidays, all in one place. '+(WK?'Tap Add on a day to put something on it.':'Tap a day to see it or add something.')+'</p>'+(WK?'':'<div class="table-scroll"><table class="cal fcal has-bars" id="fcal"></table></div>');
     const first=new Date(fcalMonth), gridStart=addDays(first,-((first.getDay()+6)%7));
     let html='<thead><tr>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<th scope="col">'+d+'</th>').join('')+'</tr></thead><tbody>';
     for(let w=0;w<6;w++){
@@ -2321,7 +2357,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
         html+='<td class="'+cls.join(' ')+'"><button type="button" class="day" data-d="'+d+'" aria-label="'+esc(dt.toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'}))+(its.length?', '+its.length+(its.length===1?' item':' items')+': '+esc(its.map(i=>i.title).join(', ')):'')+'">'+dt.getDate()+barsHtml(its)+'</button></td>'}
       html+='</tr>';
     }
-    sec.querySelector('#fcal').innerHTML=html+'</tbody>';
+    if(WK) sec.appendChild(weekView(CAL_WEEK)); else sec.querySelector('#fcal').innerHTML=html+'</tbody>';
     // the chosen day
     const daySec=document.createElement('section'); daySec.className='panel chrome'; daySec.setAttribute('aria-labelledby','h-fday');
     const its=calItems(FCAL_DAY);
@@ -2330,10 +2366,12 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(!its.length) ul.innerHTML='<li class="empty">Nothing on this day yet.</li>';
     its.forEach(i=>ul.appendChild(calLi(i)));
     const up=comingUpPanel(false);
-    wrap.append(sec,daySec,up,birthdaysPanel()); body.appendChild(wrap);
+    if(WK) wrap.append(sec,up,birthdaysPanel()); else wrap.append(sec,daySec,up,birthdaysPanel()); body.appendChild(wrap);
     sec.querySelector('.cal-rename').addEventListener('click',()=>openRecord('calname',null));
-    sec.querySelector('#fcal-prev').addEventListener('click',()=>{fcalMonth=new Date(fcalMonth.getFullYear(),fcalMonth.getMonth()-1,1);refreshCat()});
-    sec.querySelector('#fcal-next').addEventListener('click',()=>{fcalMonth=new Date(fcalMonth.getFullYear(),fcalMonth.getMonth()+1,1);refreshCat()});
+    bindModeBtns(sec,()=>FCAL_DAY||t);
+    const wkMove=n=>{CAL_WEEK=iso(addDays(new Date(CAL_WEEK+'T12:00'),n*7)); fcalMonth=monthOfWeek(CAL_WEEK); refreshCat()};
+    sec.querySelector('#fcal-prev').addEventListener('click',()=>{if(WK) return wkMove(-1); fcalMonth=new Date(fcalMonth.getFullYear(),fcalMonth.getMonth()-1,1);refreshCat()});
+    sec.querySelector('#fcal-next').addEventListener('click',()=>{if(WK) return wkMove(1); fcalMonth=new Date(fcalMonth.getFullYear(),fcalMonth.getMonth()+1,1);refreshCat()});
     sec.querySelectorAll('.day').forEach(b=>b.addEventListener('click',()=>{FCAL_DAY=b.dataset.d; refreshCat()}));
     daySec.querySelector('#fcal-add').addEventListener('click',()=>openRecord('fevents',null,{preset:{on_date:FCAL_DAY}}));
   }
@@ -2774,8 +2812,11 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   // ---------- Pets (Personal: only you, unless you share a pet with the other parent / family) ----------
   let PET=null;
   const petName=id=>(RECS.pets.find(p=>p.id===id)||{}).name||'Pet';
-  const fixPet=()=>{if(!RECS.pets.find(p=>p.id===PET)) PET=(RECS.pets[0]||{}).id||null};
-  const ageText=b=>{if(!b) return ''; const d=new Date(b+'T12:00'),n=new Date(); let m=(n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth(); if(n.getDate()<d.getDate()) m--; if(m<0) return ''; return m<12?m+(m===1?' month':' months'):Math.floor(m/12)+(Math.floor(m/12)===1?' year':' years')};
+  const fixPet=()=>{if(!RECS.pets.find(p=>p.id===PET)) PET=(RECS.pets.find(p=>!p.rainbow_on)||RECS.pets[0]||{}).id||null};
+  // A pet that has passed away (tester request): kept with all its records, no more reminders
+  const RAINBOW='🌈 Over the rainbow bridge';
+  const petGone=id=>!!(RECS.pets.find(p=>p.id===id)||{}).rainbow_on;
+  const ageText=(b,end)=>{if(!b) return ''; const d=new Date(b+'T12:00'),n=end?new Date(end+'T12:00'):new Date(); let m=(n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth(); if(n.getDate()<d.getDate()) m--; if(m<0) return ''; return m<12?m+(m===1?' month':' months'):Math.floor(m/12)+(Math.floor(m/12)===1?' year':' years')};
   const petMine=p=>!p||!p.user_id||!USER||p.user_id===USER.id;
   const shareWho=()=>FAM.type==='two'?nm(otherOf(FAM.me)):'the family';
   defineList({key:'pets',table:'pets',noun:'pet',plural:'pets',private:true,photo:'photo_path',bucket:'pet-files',ownerOnlyRemove:'Only the person who added this pet can remove it.',
@@ -2789,14 +2830,17 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       {k:'colour',label:'Colour or markings',max:80,ph:'e.g. White with a brown patch'},
       {k:'microchip',label:'Microchip number',max:40,ph:'e.g. 900123000456789'},
       {k:'notes',label:'Notes',type:'longtext',max:1000,ph:'e.g. Scared of fireworks'},
-      {k:'photo_path',label:'Photo',type:'photo'}],
-    validate:r=>{const rec=recCtx&&recCtx.rec; if(rec&&!petMine(rec)) r.family_id=rec.family_id||null; return null},
-    sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
+      {k:'photo_path',label:'Photo',type:'photo'},
+      {k:'rainbow_on',label:RAINBOW+' (only if your pet has passed away)',type:'date',showIf:()=>!!(recCtx&&recCtx.rec)}],
+    validate:r=>{const rec=recCtx&&recCtx.rec; if(rec&&!petMine(rec)) r.family_id=rec.family_id||null;
+      if(r.rainbow_on&&r.rainbow_on>todayIso()) return 'The rainbow bridge date can\u2019t be in the future.';
+      if(r.rainbow_on&&r.birthday&&r.rainbow_on<r.birthday) return 'The rainbow bridge date is before the birthday.'; return null},
+    sort:(a,b)=>(!!a.rainbow_on-!!b.rainbow_on)||(a.name||'').localeCompare(b.name||''),
     onSaved:(s,rec)=>{if(!rec) PET=s.id;},
     onRemoved:p=>{const gone=RECS.petrec.filter(r=>r.pet_id===p.id); RECS.petrec=RECS.petrec.filter(r=>r.pet_id!==p.id);
       const files=gone.map(r=>r.file_path).filter(Boolean); if(USER&&files.length) sb.storage.from('pet-files').remove(files); if(PET===p.id) PET=null},
-    item:r=>({title:r.name,pill:r.id===PET?['ok','Showing']:null,buttons:r.id===PET?[]:[{label:'Show',fn:()=>{PET=r.id;refreshCat()}}],
-      meta:[!petMine(r)?'👥 Shared with you':r.family_id?'👥 Shared with '+shareWho():'🔒 Only you',[r.species,r.breed].filter(Boolean).join(', '),r.sex,r.birthday?dmy(r.birthday)+(ageText(r.birthday)?' ('+ageText(r.birthday)+')':''):'',r.colour,r.microchip?'Microchip '+r.microchip:'',r.notes]})});
+    item:r=>({title:r.name+(r.rainbow_on?' 🌈':''),pill:r.id===PET?['ok','Showing']:null,buttons:r.id===PET?[]:[{label:'Show',fn:()=>{PET=r.id;refreshCat()}}],
+      meta:[r.rainbow_on?RAINBOW+' on '+dmy(r.rainbow_on)+'. RIP 💛':'',!petMine(r)?'👥 Shared with you':r.family_id?'👥 Shared with '+shareWho():'🔒 Only you',[r.species,r.breed].filter(Boolean).join(', '),r.sex,r.birthday?dmy(r.birthday)+(ageText(r.birthday,r.rainbow_on)?' ('+(r.rainbow_on?'lived ':'')+ageText(r.birthday,r.rainbow_on)+')':''):'',r.colour,r.microchip?'Microchip '+r.microchip:'',r.notes]})});
 
   // One list for everything else about a pet. Which boxes show depends on the type of entry.
   const PETKIND={vet:'Vet',vaccine:'Vaccination',treatment:'Deworming, tick and flea, medication',food:'Food',weight:'Weight',grooming:'Grooming',insurance:'Insurance',cost:'Vet bill or cost',sitter:'Sitter or kennel',document:'Document'};
@@ -2867,7 +2911,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
         case 'sitter': return {title:r.title,meta:[subName(r),r.provider,r.amount!=null?'Rate '+R(r.amount):'',r.notes],links:tel};
         default: return {title:r.title,meta:[r.on_date?dmy(r.on_date):'',r.notes]};
       }}});
-  const petDue=days=>RECS.petrec.filter(r=>r.next_due&&daysTo(r.next_due)<=days).sort((a,b)=>a.next_due.localeCompare(b.next_due));
+  const petDue=days=>RECS.petrec.filter(r=>r.next_due&&!petGone(r.pet_id)&&daysTo(r.next_due)<=days).sort((a,b)=>a.next_due.localeCompare(b.next_due));
   const dueLabel=r=>petName(r.pet_id)+': '+(r.kind==='treatment'?subName(r)+(r.title?' ('+r.title+')':''):r.kind==='grooming'?'Grooming':r.kind==='insurance'?'Insurance renewal':r.title||PETKIND[r.kind]);
   function renderPets(){
     const body=$('#pets-body'); if(!body) return; body.innerHTML=''; fixPet();
@@ -2876,11 +2920,15 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     body.appendChild(head);
     if(RECS.pets.length>1){const g=document.createElement('div'); g.className='kids'; g.setAttribute('role','group'); g.setAttribute('aria-label','Pet');
       RECS.pets.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>{const b=document.createElement('button'); b.type='button'; b.className='kid chrome'; b.setAttribute('aria-pressed',p.id===PET);
-        b.innerHTML='<span class="av"></span><span></span>'; b.querySelector('.av').textContent=p.name.charAt(0).toUpperCase(); b.lastChild.textContent=p.name;
+        b.innerHTML='<span class="av"></span><span></span>'; b.querySelector('.av').textContent=p.name.charAt(0).toUpperCase(); b.lastChild.textContent=p.name+(p.rainbow_on?' 🌈':'');
         b.addEventListener('click',()=>{PET=p.id;renderPets()}); g.appendChild(b)}); body.appendChild(g)}
     const wrap=document.createElement('div'); wrap.className='grid'; body.appendChild(wrap);
     wrap.appendChild(listPanel('pets',{id:'h-pet-prof',title:'Pet profiles',add:'Add pet',empty:'No pets yet. Add your first pet with a photo, birthday and microchip number.'}));
     if(!PET) return;
+    if(petGone(PET)){const pp=RECS.pets.find(p=>p.id===PET), mem=document.createElement('section'); mem.className='panel chrome rim-pink'; mem.setAttribute('aria-labelledby','h-pet-rip');
+      mem.innerHTML='<div class="panel-head"><h3 id="h-pet-rip"></h3></div><p class="hint" style="margin:0"></p>';
+      mem.querySelector('h3').textContent=RAINBOW; mem.querySelector('p').textContent=pp.name+' crossed the rainbow bridge on '+dmy(pp.rainbow_on)+'. RIP 💛 Everything about '+pp.name+' stays here, and Checky won\u2019t send any more reminders for '+pp.name+'.';
+      wrap.appendChild(mem)}
     const due=petDue(30);
     const up=document.createElement('section'); up.className='panel chrome'; up.setAttribute('aria-labelledby','h-pet-due');
     up.innerHTML='<div class="panel-head"><h3 id="h-pet-due">Coming up</h3><span class="hint">Next 30 days, all pets</span></div><ul class="list"></ul><p class="hint" style="margin:0">With alerts on, this phone reminds you the day before and on the day.</p>';
@@ -3489,7 +3537,9 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   const OPEN_PLAY=(function(){let p=false;try{if((document.referrer||'').indexOf('android-app://za.co.checkyapp.app')===0){sessionStorage.setItem('checky_play','1')}p=sessionStorage.getItem('checky_play')==='1'}catch(e){p=(document.referrer||'').indexOf('android-app://za.co.checkyapp.app')===0}return p})();
   let LAST_OPEN=0;
   function openPlatform(){if(OPEN_PLAY)return'play';try{if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return'home'}catch(e){}return'web'}
-  function logOpen(){if(!sb||!USER)return;const now=Date.now();if(now-LAST_OPEN<30*60*1000)return;LAST_OPEN=now;sb.rpc('log_open',{p_platform:openPlatform()}).then(()=>{},()=>{})}
+  // The Play app (1.0.3 and later) opens /?v=1.0.3, so we can see who has updated
+  const APP_VER=(function(){let v=null;try{const q=new URLSearchParams(location.search).get('v');if(q&&/^\d+\.\d+\.\d+$/.test(q)){sessionStorage.setItem('checky_appver',q)}v=sessionStorage.getItem('checky_appver')}catch(e){}return v})();
+  function logOpen(){if(!sb||!USER)return;const now=Date.now();if(now-LAST_OPEN<30*60*1000)return;LAST_OPEN=now;const a={p_platform:openPlatform()};if(APP_VER)a.p_version=APP_VER;sb.rpc('log_open',a).then(()=>{},()=>{})}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')logOpen()});
   async function loadAppNotes(){
     const bar=$('#notes-bar'); if(!bar) return;
