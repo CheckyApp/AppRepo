@@ -3814,19 +3814,26 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   $('#menu-close').addEventListener('click',()=>menuDlg.close());
   menuDlg.addEventListener('click',e=>{if(e.target===menuDlg) menuDlg.close()});
   $('#nav-alerts').addEventListener('click',()=>{menuDlg.close(); showPage('p-alerts')});
-  // Home button + phone Back button (tester feedback): Back closes an open form, or returns to the home screen
-  var HOME_PAGES=new Set(['p-today','s-today']), SKIP_POP=false;
-  function homeState(id){if(!HOME_PAGES) return; const hb=$('#home-btn'); if(hb) hb.hidden=HOME_PAGES.has(id);
+  // Home button and the phone's own Back button (tester feedback):
+  // phone Back closes an open form, or goes one page back (instead of closing the app); Home goes straight to the home screen
+  var HOME_PAGES=new Set(['p-today','s-today']), SKIP_POP=false, PAGE_HIST=[], GOING_BACK=false, LAST_PAGE=null;
+  function homeState(id){if(!HOME_PAGES) return;
+    if(!GOING_BACK&&LAST_PAGE&&LAST_PAGE!==id) {PAGE_HIST.push(LAST_PAGE); if(PAGE_HIST.length>30) PAGE_HIST.shift()}
+    if(HOME_PAGES.has(id)) PAGE_HIST=[];
+    LAST_PAGE=id; GOING_BACK=false;
+    const home=HOME_PAGES.has(id), hb=$('#home-btn'); if(hb) hb.hidden=home;
     try{const st=history.state&&history.state.checky;
-      if(!HOME_PAGES.has(id)&&!st) history.pushState({checky:1},'');
-      else if(HOME_PAGES.has(id)&&st){SKIP_POP=true; history.back()}}catch(e){}}
-  function goHome(){$$('dialog[open]').forEach(d=>{try{d.close()}catch(e){}}); showPage('p-today')}
+      if(!home&&!st) history.pushState({checky:1},'');
+      else if(home&&st){SKIP_POP=true; history.back()}}catch(e){}}
+  function closeDialogs(){const open=[...document.querySelectorAll('dialog[open]')]; open.forEach(d=>{try{d.close()}catch(e){}}); return open.length}
+  function goHome(){closeDialogs(); showPage('p-today')}
+  function goBack(){if(closeDialogs()) return; let prev=PAGE_HIST.pop(); while(prev===NAVCUR) prev=PAGE_HIST.pop(); GOING_BACK=true; showPage(prev||'p-today')}
   $('#home-btn').addEventListener('click',goHome);
   window.addEventListener('popstate',()=>{
     if(SKIP_POP){SKIP_POP=false; return}
-    const open=[...document.querySelectorAll('dialog[open]')];
-    if(open.length){open[open.length-1].close(); if(!HOME_PAGES.has(NAVCUR)) try{history.pushState({checky:1},'')}catch(e){} return}
-    if(!HOME_PAGES.has(NAVCUR)) showPage('p-today');
+    if(closeDialogs()){if(!HOME_PAGES.has(NAVCUR)) try{history.pushState({checky:1},'')}catch(e){} return}
+    if(HOME_PAGES.has(NAVCUR)) return;
+    goBack();
   });
   buildNav(); showPage('p-today');
 
