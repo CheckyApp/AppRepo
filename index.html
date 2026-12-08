@@ -403,6 +403,8 @@ dialog::backdrop{background:rgba(5,4,6,.72);backdrop-filter:blur(3px)}
 /* Slide-out menu */
 .topbar .wrap{justify-content:flex-start}
 .home-btn{margin-left:-4px}
+.snooze-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.snooze-grid .btn{padding-left:6px;padding-right:6px}
 .menu-btn{position:relative;width:46px;height:46px;flex:none;border:0;border-radius:16px;cursor:pointer;display:grid;place-items:center;color:var(--ink);
   background:linear-gradient(var(--deg),var(--row-hi) 0%,var(--row-mid) 50%,var(--row-lo) 100%);box-shadow:inset 0 0 0 1px var(--line),calc(var(--sx)*.4) calc(var(--sy)*.4) 12px var(--shadow)}
 .menu-btn .badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;display:grid;place-items:center;background:var(--p-yellow);color:var(--ink-dark);font-size:.72rem;font-weight:800;box-shadow:0 0 0 2px var(--bg)}
@@ -877,6 +879,21 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   </form>
 </dialog>
 
+<dialog id="snooze-dialog" aria-labelledby="snooze-title">
+  <div class="dlg">
+    <h3 id="snooze-title">⏰ Snooze this reminder?</h3>
+    <p style="margin:0"><strong id="snooze-what"></strong></p>
+    <p class="hint" id="snooze-body" style="margin:0"></p>
+    <p class="hint" style="margin:8px 0 0">Remind me again in:</p>
+    <div class="snooze-grid" role="group" aria-label="Remind me again in">
+      <button type="button" class="btn ghost" data-min="5">5 min</button><button type="button" class="btn ghost" data-min="10">10 min</button><button type="button" class="btn ghost" data-min="15">15 min</button>
+      <button type="button" class="btn ghost" data-min="30">30 min</button><button type="button" class="btn ghost" data-min="60">1 hour</button><button type="button" class="btn ghost" data-min="120">2 hours</button>
+    </div>
+    <div class="field" style="margin-top:10px"><label for="snooze-own">Or choose your own (minutes)</label><div style="display:flex;gap:8px"><input id="snooze-own" type="number" inputmode="numeric" min="1" max="1440" placeholder="e.g. 45" style="flex:1"><button type="button" class="btn small" id="snooze-own-go">Snooze</button></div></div>
+    <p class="hint" id="snooze-msg" role="status" hidden></p>
+    <div class="row-btns"><button type="button" class="btn ghost" id="snooze-done">Done, no snooze</button></div>
+  </div>
+</dialog>
 <dialog id="day-dialog" aria-labelledby="day-title">
   <div class="dlg">
     <h3 id="day-title">Day</h3>
@@ -3307,7 +3324,22 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const b3=$('#alerts-test'); if(b3) b3.addEventListener('click',async()=>{const {error}=await sb.rpc('test_notification'); toast(error?'Could not send: '+error.message:'Test sent! Watch the top of your screen: a Checky alert should pop up in the next few seconds.',7000); if(!error){const m=$('#alerts-msg'); if(m){m.innerHTML='Didn\'t see the test? Your phone may be holding alerts back:'+ALERT_STEPS+'<div class="note-acts"><button type="button" class="btn small" id="alerts-redo">Set up alerts again</button></div>'; m.style.color=''; m.hidden=false; $('#alerts-redo').addEventListener('click',()=>alertsSetup(m))}}});
   }
   // Tapping an alert opens Shared
-  if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open==='shared'&&!$('#app').hidden) $('#seg-shared').click()});
+  if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open==='shared'&&!$('#app').hidden) $('#seg-shared').click(); if(e.data&&e.data.snooze) openSnooze(e.data.snooze)});
+  // Snooze a reminder (tester request): remind me again in 5 minutes, an hour, or your own time
+  const snzDlg=$('#snooze-dialog'); let SNZ=null;
+  function openSnooze(r){if(!r||!r.title) return; SNZ=r; $('#snooze-what').textContent=r.title; $('#snooze-body').textContent=r.body||''; $('#snooze-msg').hidden=true; $('#snooze-own').value='';
+    if(!snzDlg.open) snzDlg.showModal(); snzDlg.querySelector('[data-min="5"]').focus()}
+  async function doSnooze(min){const m=$('#snooze-msg'); m.hidden=false;
+    if(!(min>=1&&min<=1440)){m.textContent='Choose between 1 minute and 24 hours (1440 minutes).';return}
+    if(!sb||!USER){m.textContent='Sign in first, then snooze.';return}
+    const {data,error}=await sb.rpc('snooze_me',{p_title:SNZ.title,p_body:SNZ.body||'',p_minutes:min});
+    if(error){m.textContent='Could not snooze: '+error.message;return}
+    snzDlg.close(); toast('⏰ OK! I\u2019ll remind you again at '+new Date(data).toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'})+'.')}
+  snzDlg.querySelectorAll('[data-min]').forEach(b=>b.addEventListener('click',()=>doSnooze(+b.dataset.min)));
+  $('#snooze-own-go').addEventListener('click',()=>doSnooze(Math.round(+$('#snooze-own').value)));
+  $('#snooze-own').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault(); doSnooze(Math.round(+e.target.value))}});
+  $('#snooze-done').addEventListener('click',()=>snzDlg.close());
+  async function pendingSnooze(){try{if(!('caches' in window)) return; const c=await caches.open('checky-snooze'), r=await c.match('/__snooze'); if(!r) return; const p=await r.json(); await c.delete('/__snooze'); if(Date.now()-p.at<15*60*1000) openSnooze(p)}catch(e){}}
 
   // ---------- Online data ----------
   const fromRow=r=>({cb:r.created_by,ub:r.updated_by,ua:r.updated_at,id:r.id,type:r.kind,name:r.name,repeat:r.repeat,day:r.week_day,days:r.week_days?String(r.week_days).split(',').map(Number):(r.week_day!=null?[r.week_day]:[]),color:r.color||null,date:r.on_date||undefined,start:r.starts||'',end:r.ends||'',who:r.who,where:r.place||'',bring:r.bring||'',remind:r.remind||''});
@@ -3320,6 +3352,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const ok=await loadHouseholds(); if(!ok) return; const data=HH;
     await Promise.all([loadPersonal(),loadBills(),loadList('comm'),loadList('spend'),loadList('pets'),loadList('petrec')]); syncAlerts();
     if(location.hash==='#shared'){history.replaceState(null,'',location.pathname); $('#seg-shared').click()}
+    if(location.hash==='#snooze'){history.replaceState(null,'',location.pathname); pendingSnooze()}
     const meta=user.user_metadata||{};
     await loadJoinRequests(); subscribeJoins(); loadAccess(); loadAppNotes(); loadMyPickups(); logOpen();
     if(FROM_RECOVERY){FROM_RECOVERY=false; askNewPassword()}

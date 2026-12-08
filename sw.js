@@ -1,6 +1,6 @@
 // Checky service worker: lets the app open quickly and show its screens without a connection.
 // Accounts and family data (Supabase) are never cached here; they always come live from the server.
-const CACHE = 'checky-v89';
+const CACHE = 'checky-v90';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/apple-touch-icon.png', '/icons/favicon-32.png'];
 const STATIC_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
@@ -11,7 +11,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== 'checky-snooze').map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -44,6 +44,8 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Checky', body: e.data ? e.data.text() : '' }; }
   const approval = d.kind === 'approval';
+  // Reminders can be snoozed (tester request): 5 minutes straight from the alert, or choose a time in Checky
+  const snooze = d.kind === 'reminder' || d.kind === 'pet';
   e.waitUntil(self.registration.showNotification(d.title || 'Checky', {
     body: d.body || '',
     icon: '/icons/icon-192.png',
@@ -51,13 +53,33 @@ self.addEventListener('push', e => {
     tag: approval ? 'checky-approval' : undefined,
     renotify: approval,
     requireInteraction: approval,
-    data: { open: d.kind === 'test' ? null : 'shared' }
+    actions: snooze ? [{ action: 'snooze5', title: '⏰ Snooze 5 min' }, { action: 'snoozepick', title: 'Snooze for…' }] : undefined,
+    data: { open: d.kind === 'test' ? null : snooze ? 'snooze' : 'shared', title: d.title || 'Checky', body: d.body || '', snooze }
   }));
 });
 
+const SNOOZE_URL = 'https://lcxxtysaimrthbdypuyu.supabase.co/functions/v1/snooze';
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const open = e.notification.data && e.notification.data.open;
+  const data = e.notification.data || {};
+  if (e.action === 'snooze5') {
+    e.waitUntil(self.registration.pushManager.getSubscription()
+      .then(sub => { if (!sub) throw new Error('no sub');
+        return fetch(SNOOZE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: sub.endpoint, title: data.title, body: data.body, minutes: 5 }) }); })
+      .then(r => { if (!r.ok) throw new Error('snooze ' + r.status); })
+      .catch(() => self.registration.showNotification('Checky', { body: 'Could not snooze that reminder. Open Checky to try again.', icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png' })));
+    return;
+  }
+  if (data.snooze) {
+    const pending = { title: data.title, body: data.body, at: Date.now() };
+    e.waitUntil(caches.open('checky-snooze').then(c => c.put('/__snooze', new Response(JSON.stringify(pending))))
+      .then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+      .then(wins => { for (const w of wins) { if ('focus' in w) { w.postMessage({ snooze: pending }); return w.focus(); } }
+        return self.clients.openWindow('/#snooze'); }));
+    return;
+  }
+  const open = data.open;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(wins => {
     for (const w of wins) { if ('focus' in w) { if (open) w.postMessage({ open }); return w.focus(); } }
     return self.clients.openWindow(open ? '/#' + open : '/');
