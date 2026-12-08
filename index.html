@@ -2280,7 +2280,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     fields:[
       {k:'kind',label:'Type',type:'select',options:Object.entries(FEV_KIND),def:'family'},
       {k:'title',label:'What',max:100,req:true,ph:'e.g. Gran’s birthday, Dentist, Picnic',reqMsg:'Say what it is.'},
-      {k:'on_date',label:'Date',type:'date',req:true,reqMsg:'Choose the date.',def:()=>FCAL_DAY||todayIso()},
+      {k:'on_date',label:()=>{const c=recCtx||{}, kd=(c.rec&&c.rec.kind)||(c.preset&&c.preset.kind); return kd==='birthday'?'Date of birth (with the year they were born)':'Date'},type:'date',req:true,reqMsg:'Choose the date.',def:()=>FCAL_DAY||todayIso()},
       {k:'end_date',label:'Until (optional)',type:'date',showIf:v=>v.repeat!=='yearly'},
       {k:'repeat',label:'Repeat',type:'select',options:[['once','No, not repeating'],['weekly','Every week on certain days'],['yearly','Every year (birthdays, anniversaries)']],def:'once'},
       {k:'week_days',label:'Which days (tick all that apply)',type:'checks',join:true,options:()=>DAYS.map((d,i)=>[String(i),d.slice(0,3)]),def:()=>[String((new Date((FCAL_DAY||todayIso())+'T12:00').getDay()+6)%7)],showIf:v=>v.repeat==='weekly'},
@@ -2361,7 +2361,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const list=RECS.fevents.filter(r=>r.kind==='birthday'&&r.repeat==='yearly').map(r=>({r,n:nextYearly(r)})).sort((a,b)=>a.n.localeCompare(b.n));
     if(!list.length) ul.innerHTML='<li class="empty">No birthdays yet. Tap Add birthday.</li>';
     list.forEach(({r,n})=>{const days=Math.round((new Date(n+'T12:00')-new Date(t+'T12:00'))/864e5), a=ageOn(r,n);
-      ul.appendChild(calLi({col:r.color||'pink',title:r.title,rec:r},{noTime:true,meta:[days===0?'Today! 🎉':days===1?'Tomorrow':'In '+days+' days · '+dmy(n),a?'turns '+a:'',r.visibility==='me'?'🔒 Only you':'',remindText(r.remind)].filter(Boolean).join(' · ')}))});
+      ul.appendChild(calLi({col:r.color||'pink',title:r.title,rec:r},{noTime:true,meta:[days===0?'Today! 🎉':days===1?'Tomorrow':'In '+days+' days · '+dmy(n),a?'turns '+a:'',a?'born '+dmy(r.on_date):'',r.visibility==='me'?'🔒 Only you':'',remindText(r.remind)].filter(Boolean).join(' · ')}))});
     sec.querySelector('#bday-add').addEventListener('click',()=>openRecord('fevents',null,{preset:{kind:'birthday',repeat:'yearly',remind:'week,day',color:'pink',on_date:todayIso()}}));
     return sec}
   function renderFamilyCalendar(body){
