@@ -876,6 +876,18 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   </form>
 </dialog>
 
+<dialog id="day-dialog" aria-labelledby="day-title">
+  <div class="dlg">
+    <h3 id="day-title">Day</h3>
+    <p class="hint" id="day-who" style="margin:0"></p>
+    <ul class="list" id="day-items"></ul>
+    <div class="row-btns" style="display:grid;gap:10px">
+      <button type="button" class="btn" id="day-add">➕ Add to Calendar (appointment, activity, reminder)</button>
+      <button type="button" class="btn ghost" id="day-swap">🔁 Change who has the children</button>
+      <button type="button" class="btn ghost" id="day-cancel">Cancel</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="req-dialog" aria-labelledby="req-title">
   <form id="req-form" class="dlg" method="dialog" novalidate>
     <h3 id="req-title">Ask to change days</h3>
@@ -1618,7 +1630,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       (PAINT?'<div class="paint-bar" role="group" aria-label="Colour days for"><span class="hint">Colour days for:</span><button type="button" class="brush" data-b="p1" aria-pressed="'+(PAINT.brush==='p1')+'"><i style="background:var(--mother)"></i>'+esc(nm('p1'))+'</button><button type="button" class="brush" data-b="p2" aria-pressed="'+(PAINT.brush==='p2')+'"><i style="background:var(--father)"></i>'+esc(nm('p2'))+'</button><button type="button" class="brush" data-b="" aria-pressed="'+(PAINT.brush==='')+'">Clear</button></div>':'')+'<div class="table-scroll"><table class="cal has-bars" id="cal"></table></div><div id="cal-foot" style="display:grid;gap:10px"></div>';
     const pendingDays=new Set(); SCH.reqs.filter(r=>r.status==='pending').forEach(r=>{for(let d=r.from_date;d<=r.to_date;d=iso(addDays(new Date(d+'T12:00'),1))) pendingDays.add(d)});
     const first=new Date(calMonth), gridStart=addDays(first,-((first.getDay()+6)%7));
-    let html='<caption class="hint" style="text-align:left;padding-bottom:4px">'+(PAINT?((SCH.members||1)>1&&hasDays?'Tap empty days to colour them':'Tap days to colour them'):hasDays?((SCH.members||1)>1?'Tap an empty day to fill it in. Tap a filled day to ask for a change.':'Tap an empty day to fill it in, or a filled day to change it'):'Tap a day to start filling in')+'</caption><thead><tr>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<th scope="col">'+d+'</th>').join('')+'</tr></thead><tbody>';
+    let html='<caption class="hint" style="text-align:left;padding-bottom:4px">'+(PAINT?((SCH.members||1)>1&&hasDays?'Tap empty days to colour them':'Tap days to colour them'):'Tap a day to add something to it, or to change who has the children.')+'</caption><thead><tr>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<th scope="col">'+d+'</th>').join('')+'</tr></thead><tbody>';
     for(let w=0;w<6;w++){
       const rowStart=addDays(gridStart,w*7); if(w>3&&rowStart.getMonth()!==calMonth.getMonth()) break;
       html+='<tr>';
@@ -1691,8 +1703,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       if(PAINT){
         if(locked&&filled){toast('This day is already filled in. To change it, tap Cancel, then tap the day to ask '+nm(otherOf(FAM.me))+' for approval.',4500); return}
         if((SCH.days[d]||'')===PAINT.brush) delete PAINT.changes[d]; else PAINT.changes[d]=PAINT.brush; refreshCat(); return }
-      if(!filled){const br=FAM.me||'p1'; PAINT={brush:br,changes:{[d]:br}}; refreshCat(); return}
-      openRequest(d,d,otherOf(SCH.days[d]||FAM.me));
+      openDay(d,()=>{if(!filled){const br=FAM.me||'p1'; PAINT={brush:br,changes:{[d]:br}}; refreshCat(); return}
+        openRequest(d,d,otherOf(SCH.days[d]||FAM.me))});
     }));
     calSec.querySelectorAll('.brush').forEach(b=>b.addEventListener('click',()=>{PAINT.brush=b.dataset.b;refreshCat()}));
     const ps=calSec.querySelector('#paint-start'); if(ps) ps.addEventListener('click',()=>{PAINT={brush:FAM.me||'p1',changes:{}};refreshCat()});
@@ -1760,6 +1772,17 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   }
 
   // Ask for a change
+  // Tapping a day on the 50/50 Calendar: add something to it, or change who has the children (tester feedback)
+  const dayDlg=$('#day-dialog'); let DAY_SWAP=null, DAY_D=null;
+  function openDay(d,swap){DAY_D=d; DAY_SWAP=swap;
+    $('#day-title').textContent=new Date(d+'T12:00').toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'});
+    const p=SCH.days[d]; $('#day-who').textContent=p?'The children are with '+nm(p)+'.':'Nobody is filled in for this day yet.';
+    const ul=$('#day-items'), its=calItems(d); ul.innerHTML=its.length?'':'<li class="empty">Nothing planned yet.</li>'; its.forEach(i=>ul.appendChild(calLi(i)));
+    dayDlg.showModal(); $('#day-add').focus()}
+  $('#day-add').addEventListener('click',()=>{dayDlg.close(); openRecord('fevents',null,{preset:{on_date:DAY_D}})});
+  $('#day-swap').addEventListener('click',()=>{dayDlg.close(); if(DAY_SWAP) DAY_SWAP()});
+  $('#day-cancel').addEventListener('click',()=>dayDlg.close());
+  dayDlg.addEventListener('click',e=>{if(e.target===dayDlg) dayDlg.close()});
   const reqDlg=$('#req-dialog');
   function openRequest(from,to,parent){
     applyNames(); $('#req-error').hidden=true;
