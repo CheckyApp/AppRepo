@@ -163,13 +163,19 @@ input::placeholder,textarea::placeholder{color:#7D756D}
 .add-row input{flex:1;min-width:0;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:var(--field);box-shadow:inset 0 2px 4px var(--shadow)}
 
 /* ---------- Shared ---------- */
-.kids{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
-.kid{display:flex;align-items:center;gap:10px;padding:6px 18px 6px 6px;border-radius:999px !important;cursor:pointer;font-weight:700}
-.kid .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-size:1.2rem;
+.kids{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-top:18px}
+/* Layout A (Rozanne's choice, 12 Dec): big photo circles with the name underneath */
+.kid{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;background:none;border:0;color:var(--ink-soft);cursor:pointer;font-weight:700;width:76px;-webkit-tap-highlight-color:transparent}
+.kid>span:last-child{font-size:.9rem;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kid[aria-pressed="true"]{color:var(--ink)}
+.kid .av{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-size:1.7rem;transition:box-shadow .15s;
   background:linear-gradient(var(--deg),var(--p-blue-lt),var(--p-blue) 50%,var(--p-pink));color:var(--ink-dark)}
-.kid[aria-pressed="true"]{outline:2px solid var(--p-yellow);outline-offset:2px}
+.kid[aria-pressed="true"] .av{box-shadow:0 0 0 3px var(--bg,#08070a),0 0 0 6px var(--p-yellow)}
+.kid:focus{outline:none}
+.kid:focus-visible .av{outline:2px dashed var(--p-yellow);outline-offset:8px}
+@media (max-width:400px){.topbar .mb-word{display:none}}
 .kid .av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
-.kids .kid-prof-btn{align-self:center}
+.kids .kid-prof-btn{align-self:center;margin-left:4px}
 .kid.locked{color:var(--ink-soft)}
 .kid.locked .av{background:linear-gradient(var(--deg),#5A5560,#2E2A34)}
 .cats{display:flex;gap:8px;overflow-x:auto;padding:16px 4px 10px;scrollbar-width:thin}
@@ -405,6 +411,10 @@ dialog::backdrop{background:rgba(5,4,6,.72);backdrop-filter:blur(3px)}
 /* Slide-out menu */
 .topbar .wrap{justify-content:flex-start}
 .home-btn{margin-left:-4px}
+.search-res{max-height:55vh;overflow:auto;margin-top:6px}
+.search-res .sr-btn{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:8px 4px;cursor:pointer}
+.search-res .sr-btn small{display:block;color:var(--ink-soft);font-size:.82rem}
+.topbar .top-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .note-acts .rec-del{margin-left:auto}
 .note-acts .rec-del.armed{background:var(--p-pink);color:#fff}
 .snooze-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
@@ -505,8 +515,9 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   <header class="topbar">
     <div class="wrap">
       <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-haspopup="dialog" aria-controls="menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="badge" id="menu-badge" hidden></span></button>
+      <button type="button" class="menu-btn home-btn" id="search-btn" aria-label="Search Checky" aria-haspopup="dialog"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
       <button type="button" class="menu-btn home-btn" id="home-btn" aria-label="Back to the home screen" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"/></svg></button>
-      <div class="mini-brand"><svg viewBox="0 0 120 140" aria-hidden="true"><g class="tiles" clip-path="url(#crest-clip)"></g><path d="M14 14 H106 V38 C78 48 42 30 14 44 Z" fill="url(#crest-gloss)" clip-path="url(#crest-clip)"/><path d="M14 14 H106 V64 C106 98 84 120 60 130 C36 120 14 98 14 64 Z" fill="none" stroke="url(#crest-rim)" stroke-width="11" stroke-linejoin="round"/></svg>Checky</div>
+      <div class="mini-brand"><svg viewBox="0 0 120 140" aria-hidden="true"><g class="tiles" clip-path="url(#crest-clip)"></g><path d="M14 14 H106 V38 C78 48 42 30 14 44 Z" fill="url(#crest-gloss)" clip-path="url(#crest-clip)"/><path d="M14 14 H106 V64 C106 98 84 120 60 130 C36 120 14 98 14 64 Z" fill="none" stroke="url(#crest-rim)" stroke-width="11" stroke-linejoin="round"/></svg><span class="mb-word">Checky</span></div>
       <span class="top-title" id="top-title" aria-live="polite">Personal</span>
       <div class="seg" role="group" aria-label="Space" hidden>
         <button type="button" data-view="personal" aria-pressed="true">Personal</button>
@@ -883,6 +894,15 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   </form>
 </dialog>
 
+<dialog id="search-dialog" aria-labelledby="search-title">
+  <div class="dlg">
+    <h3 id="search-title">🔍 Search Checky</h3>
+    <input type="search" id="search-q" placeholder="Swimming, dentist, school shoes…" autocomplete="off" aria-describedby="search-count">
+    <p class="hint" id="search-count" role="status" style="margin:0"></p>
+    <ul class="list search-res" id="search-res"></ul>
+    <div class="row-btns"><button type="button" class="btn ghost" id="search-close">Close</button></div>
+  </div>
+</dialog>
 <dialog id="snooze-dialog" aria-labelledby="snooze-title">
   <div class="dlg">
     <h3 id="snooze-title">⏰ Snooze this reminder?</h3>
@@ -1275,10 +1295,13 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     $('#stat-handover').hidden=one;
     $$('.cat[data-cat="schedule"]').forEach(b=>{b.hidden=one});
     if(!KIDS().includes(CHILD)) CHILD='c1';
-    const row=$('#kids-row'); if(row){ row.innerHTML=''; KIDS().forEach(k=>{const b=document.createElement('button'); b.type='button'; b.className='kid chrome'; b.dataset.child=k; b.setAttribute('aria-pressed',k===CHILD);
+    const row=$('#kids-row'); if(row){ row.innerHTML=''; KIDS().forEach(k=>{const b=document.createElement('button'); b.type='button'; b.className='kid'; b.dataset.child=k; b.setAttribute('aria-pressed',k===CHILD);
       b.innerHTML='<span class="av"></span><span></span>'; const pr=typeof kidProf==='function'&&kidProf(k);
       if(pr&&pr._url){const im=document.createElement('img'); im.src=pr._url; im.alt=''; b.querySelector('.av').appendChild(im)} else b.querySelector('.av').textContent=(nm(k)||'?').trim().charAt(0).toUpperCase();
-      b.lastChild.textContent=nm(k); b.addEventListener('click',()=>setChild(k)); row.appendChild(b)});
+      b.lastChild.textContent=nm(k); b.setAttribute('aria-label',nm(k)+' (press and hold for the profile)');
+      let lp=null, held=false; b.addEventListener('pointerdown',()=>{held=false; clearTimeout(lp); lp=setTimeout(()=>{held=true; setChild(k); openKidProfile(k)},600)});
+      ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>clearTimeout(lp))); b.addEventListener('contextmenu',e=>e.preventDefault());
+      b.addEventListener('click',()=>{if(held){held=false; return} setChild(k)}); row.appendChild(b)});
       const pb=document.createElement('button'); pb.type='button'; pb.className='mini-btn kid-prof-btn'; pb.id='kid-prof-btn'; pb.textContent='👤 '+nm(CHILD)+"'s profile"; pb.addEventListener('click',()=>openKidProfile(CHILD)); row.appendChild(pb);
       row.hidden=row.hidden; }
     const aw=$('#act-who'); if(aw){const v=whoGet(); aw.innerHTML=[...KIDS().map(k=>[k,nm(k)]),['family','Whole family']].map(([o,l])=>'<label class="opt chk"><input type="checkbox" value="'+esc(o)+'"> '+esc(l)+'</label>').join(''); whoSet(v||'c1')}
@@ -3019,8 +3042,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     head.innerHTML='<h2 id="h-pets">Pets</h2><p class="hint">'+(FAM.id?'Your pets are private unless you share one: tap Edit on a pet and choose <strong>Share this pet</strong>. A shared pet and everything about it (vet, treatments, costs) can be seen and updated by '+esc(shareWho())+'.':'Only you can see this.')+'</p>';
     body.appendChild(head);
     if(RECS.pets.length>1){const g=document.createElement('div'); g.className='kids'; g.setAttribute('role','group'); g.setAttribute('aria-label','Pet');
-      RECS.pets.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>{const b=document.createElement('button'); b.type='button'; b.className='kid chrome'; b.setAttribute('aria-pressed',p.id===PET);
-        b.innerHTML='<span class="av"></span><span></span>'; b.querySelector('.av').textContent=p.name.charAt(0).toUpperCase(); b.lastChild.textContent=p.name+(p.rainbow_on?' 🌈':'');
+      RECS.pets.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>{const b=document.createElement('button'); b.type='button'; b.className='kid'; b.setAttribute('aria-pressed',p.id===PET);
+        b.innerHTML='<span class="av"></span><span></span>'; if(p._url){const im=document.createElement('img'); im.src=p._url; im.alt=''; b.querySelector('.av').appendChild(im)} else b.querySelector('.av').textContent=p.name.charAt(0).toUpperCase(); b.lastChild.textContent=p.name+(p.rainbow_on?' 🌈':'');
         b.addEventListener('click',()=>{PET=p.id;renderPets()}); g.appendChild(b)}); body.appendChild(g)}
     const wrap=document.createElement('div'); wrap.className='grid'; body.appendChild(wrap);
     wrap.appendChild(listPanel('pets',{id:'h-pet-prof',title:'Pet profiles',add:'Add pet',empty:'No pets yet. Add your first pet with a photo, birthday and microchip number.'}));
@@ -3929,6 +3952,34 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   $('#menu-close').addEventListener('click',()=>menuDlg.close());
   menuDlg.addEventListener('click',e=>{if(e.target===menuDlg) menuDlg.close()});
   $('#nav-alerts').addEventListener('click',()=>{menuDlg.close(); showPage('p-alerts')});
+  // Search (Rozanne's idea): find pages and things you've added, tap to go straight there
+  const SEARCH_PAGE={fevents:'s-schedule',work:'s-school',reading:'s-school',teachers:'s-school',events:'s-school',contacts:'s-school',stimes:'s-school',exams:'s-school',terms:'s-school',pplan:'s-school',
+    holidays:'s-holidays',trips:'s-holidays',belong:'s-belongings',whohas:'s-belongings',behave:'s-behaviour',money:'s-money',health:'s-health',docs:'s-documents',
+    pets:'p-pets',petrec:'p-pets',spend:'p-spend',comm:'p-comm',kidprof:null};
+  const srDlg=$('#search-dialog');
+  function searchItems(q){
+    const out=[], hit=t=>String(t||'').toLowerCase().includes(q);
+    $$('[data-nav]').forEach(b=>{const lbl=b.textContent.replace(/\s+/g,' ').replace(/(Premium|New|Always open)$/,'').trim(); if(lbl&&hit(lbl)) out.push({title:lbl,sub:'Page',go:()=>showPage(b.dataset.nav)})});
+    Object.keys(LISTDEF).forEach(k=>{if(!(k in SEARCH_PAGE)) return; const c=LISTDEF[k];
+      (RECS[k]||[]).forEach(r=>{let it; try{it=c.item(r)}catch(e){return} const meta=(it.meta||[]).filter(Boolean).join(' · ');
+        if(hit(it.title)||hit(meta)||hit(r.notes)) out.push({title:it.title,sub:(c.plural.charAt(0).toUpperCase()+c.plural.slice(1))+(meta?' · '+meta:''),go:()=>{
+          if(k==='kidprof'){openKidProfile(r.child);return}
+          const kid=String(r.child||'').split(',')[0]; if(c.perChild&&/^c\d$/.test(kid)) CHILD=kid;
+          if(k==='petrec'||k==='pets') PET=k==='pets'?r.id:r.pet_id;
+          showPage(SEARCH_PAGE[k]); setTimeout(()=>openRecord(k,r),250)}})})});
+    (typeof ACTS!=='undefined'?ACTS:[]).forEach(a=>{if(hit(a.name)||hit(a.where)||hit(a.bring)) out.push({title:a.name,sub:'Activity'+(a.where?' · '+a.where:''),go:()=>{showPage('s-activities'); setTimeout(()=>openAct(a),250)}})});
+    (typeof BILLS!=='undefined'?BILLS:[]).forEach(b=>{if(hit(b.name)) out.push({title:b.name,sub:'Bill',go:()=>{showPage('p-bills'); setTimeout(()=>openBill(b),250)}})});
+    [['#chores','Chores','p-chores'],['#shop','Shopping','p-shop']].forEach(([sel,lab,pg])=>$$(sel+' li .grow span, '+sel+' li label span').forEach(sp=>{const t=sp.textContent.trim(); if(t&&hit(t)) out.push({title:t,sub:lab,go:()=>showPage(pg)})}));
+    const seen=new Set(); return out.filter(o=>{const key=o.title+'|'+o.sub; if(seen.has(key)) return false; seen.add(key); return true}).slice(0,40)}
+  function runSearch(){const q=$('#search-q').value.trim().toLowerCase(), ul=$('#search-res'), cnt=$('#search-count'); ul.innerHTML='';
+    if(q.length<2){cnt.textContent='Type at least 2 letters.'; return}
+    const res=searchItems(q); cnt.textContent=res.length?(res.length===40?'40 or more':res.length)+' found':'Nothing found for "'+q+'".';
+    res.forEach(o=>{const li=document.createElement('li'); const b=document.createElement('button'); b.type='button'; b.className='sr-btn'; b.textContent=o.title; const sm=document.createElement('small'); sm.textContent=o.sub; b.appendChild(sm);
+      b.addEventListener('click',()=>{srDlg.close(); o.go()}); li.appendChild(b); ul.appendChild(li)})}
+  $('#search-btn').addEventListener('click',()=>{$('#search-q').value=''; $('#search-res').innerHTML=''; $('#search-count').textContent='Search pages and everything you\u2019ve added.'; srDlg.showModal(); $('#search-q').focus()});
+  $('#search-q').addEventListener('input',runSearch);
+  $('#search-close').addEventListener('click',()=>srDlg.close());
+  srDlg.addEventListener('click',e=>{if(e.target===srDlg) srDlg.close()});
   // Home button and the phone's own Back button (tester feedback):
   // phone Back closes an open form, or goes one page back (instead of closing the app); Home goes straight to the home screen
   var HOME_PAGES=new Set(['p-today','s-today']), SKIP_POP=false, PAGE_HIST=[], GOING_BACK=false, LAST_PAGE=null;
