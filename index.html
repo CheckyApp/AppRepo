@@ -168,6 +168,8 @@ input::placeholder,textarea::placeholder{color:#7D756D}
 .kid .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-size:1.2rem;
   background:linear-gradient(var(--deg),var(--p-blue-lt),var(--p-blue) 50%,var(--p-pink));color:var(--ink-dark)}
 .kid[aria-pressed="true"]{outline:2px solid var(--p-yellow);outline-offset:2px}
+.kid .av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.kids .kid-prof-btn{align-self:center}
 .kid.locked{color:var(--ink-soft)}
 .kid.locked .av{background:linear-gradient(var(--deg),#5A5560,#2E2A34)}
 .cats{display:flex;gap:8px;overflow-x:auto;padding:16px 4px 10px;scrollbar-width:thin}
@@ -1274,8 +1276,11 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     $$('.cat[data-cat="schedule"]').forEach(b=>{b.hidden=one});
     if(!KIDS().includes(CHILD)) CHILD='c1';
     const row=$('#kids-row'); if(row){ row.innerHTML=''; KIDS().forEach(k=>{const b=document.createElement('button'); b.type='button'; b.className='kid chrome'; b.dataset.child=k; b.setAttribute('aria-pressed',k===CHILD);
-      b.innerHTML='<span class="av"></span><span></span>'; b.querySelector('.av').textContent=(nm(k)||'?').trim().charAt(0).toUpperCase(); b.lastChild.textContent=nm(k);
-      b.addEventListener('click',()=>setChild(k)); row.appendChild(b)}); row.hidden=row.hidden; }
+      b.innerHTML='<span class="av"></span><span></span>'; const pr=typeof kidProf==='function'&&kidProf(k);
+      if(pr&&pr._url){const im=document.createElement('img'); im.src=pr._url; im.alt=''; b.querySelector('.av').appendChild(im)} else b.querySelector('.av').textContent=(nm(k)||'?').trim().charAt(0).toUpperCase();
+      b.lastChild.textContent=nm(k); b.addEventListener('click',()=>setChild(k)); row.appendChild(b)});
+      const pb=document.createElement('button'); pb.type='button'; pb.className='mini-btn kid-prof-btn'; pb.id='kid-prof-btn'; pb.textContent='👤 '+nm(CHILD)+"'s profile"; pb.addEventListener('click',()=>openKidProfile(CHILD)); row.appendChild(pb);
+      row.hidden=row.hidden; }
     const aw=$('#act-who'); if(aw){const v=whoGet(); aw.innerHTML=[...KIDS().map(k=>[k,nm(k)]),['family','Whole family']].map(([o,l])=>'<label class="opt chk"><input type="checkbox" value="'+esc(o)+'"> '+esc(l)+'</label>').join(''); whoSet(v||'c1')}
   }
   const famDlg=$('#family-dialog');
@@ -1905,7 +1910,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const c=LISTDEF[k]; if(!USER||(!FAM.id&&!c.private)) return;
     const {data,error}=c.private?await sb.from(c.table).select('*').limit(500):await sb.from(c.table).select('*').eq('family_id',FAM.id).limit(500);
     if(error){toast('Could not load '+c.plural+': '+error.message);return}
-    await signPhotos(k,data); RECS[k]=data; refreshCat();
+    await signPhotos(k,data); RECS[k]=data; if(k==='kidprof') applyNames(); refreshCat();
   }
   const listTimers={}; const reloadList=k=>{clearTimeout(listTimers[k]);listTimers[k]=setTimeout(()=>loadList(k),400)};
   const recDlg=$('#rec-dialog'), recForm=$('#rec-form'); let recCtx=null;
@@ -2302,7 +2307,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   const ORG_FIELDS=kinds=>[{k:'organiser',label:'Who\u2019s organising',type:'select',options:ORG_OPTS,showIf:v=>FAM.type==='two'&&kinds.includes(v.kind||v.occasion)},
     {k:'organiser_name',label:'Who else is organising',max:60,ph:'e.g. Gran',showIf:v=>FAM.type==='two'&&kinds.includes(v.kind||v.occasion)&&v.organiser==='other'}];
   const FEV_KIND={family:'Family',birthday:'Birthday',appointment:'Appointment',outing:'Outing',visit:'Visit',reminder:'Reminder',other:'Other'};
-  defineList({key:'fevents',table:'family_events',noun:'Calendar item',plural:'Calendar items',
+  defineList({key:'fevents',table:'family_events',noun:'Calendar item',plural:'Calendar items',photo:'photo_path',
     fields:[
       {k:'kind',label:'Type',type:'select',options:Object.entries(FEV_KIND),def:'family'},
       {k:'title',label:'What',max:100,req:true,ph:'e.g. Gran’s birthday, Dentist, Picnic',reqMsg:'Say what it is.'},
@@ -2316,7 +2321,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       ...ORG_FIELDS(['birthday','outing']).map(f=>({...f,showIf:v=>f.showIf(v)&&v.visibility!=='me'})),
       {k:'remind',label:'Reminders (to everyone who can see it)',type:'checks',join:true,options:[['week','One week before (18:00)'],['eve','The evening before (18:00)'],['day','On the day (07:00)']]},
       {k:'color',label:'Colour on the calendar',type:'color'},
-      {k:'notes',label:'Notes',type:'longtext',max:300}],
+      {k:'notes',label:'Notes',type:'longtext',max:300},
+      {k:'photo_path',label:'Photo (optional)',type:'photo'}],
     validate:r=>{if(r.who&&r.who.split(',').includes('family')) r.who='family'; if(!r.repeat) r.repeat='once'; if(r.repeat==='weekly'&&!r.week_days) return 'Tick at least one day for the repeat.'; if(r.repeat!=='weekly') r.week_days=null; if(r.repeat==='yearly') r.end_date=null; return r.end_date&&r.end_date<r.on_date?'The end date is before the start date.':null},
     sort:(a,b)=>(a.on_date+(a.at_time||'')).localeCompare(b.on_date+(b.at_time||'')),
     item:r=>({title:r.title,meta:[FEV_KIND[r.kind],r.repeat==='yearly'?yearlyText(r):(r.repeat==='weekly'?'Every '+daysText(String(r.week_days||'').split(',').filter(Boolean))+' from '+dmy(r.on_date)+(r.end_date?' until '+dmy(r.end_date):''):rangeText(r.on_date,r.end_date||r.on_date))+(r.at_time?' '+t5(r.at_time):''),whoList(r.who),orgText(r),remindText(r.remind),r.visibility==='me'?'🔒 Only you can see this':'',r.notes]})});
@@ -2349,6 +2355,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   function calLi(i,opts={}){const li=document.createElement('li'); li.className='bill-li'; const [bg]=colOf(i);
     li.innerHTML='<i class="dot big" style="flex:none;background:'+bg+'"></i><div class="grow"><span></span><div class="meta"></div></div><div class="bill-side"></div>';
     li.querySelector('.grow span').textContent=(opts.noTime||!i.time?'':i.time+' · ')+i.title; li.querySelector('.meta').textContent=opts.meta||i.sub;
+    if(i.rec&&i.rec._url){const tb=document.createElement('button'); tb.type='button'; tb.className='thumb'; tb.innerHTML='<img alt="">'; tb.querySelector('img').src=i.rec._url; tb.setAttribute('aria-label','Open photo: '+i.title); tb.addEventListener('click',()=>showPhoto(i.rec._url,i.title)); li.querySelector('.dot').replaceWith(tb)}
     if(i.rec||i.act){const b=document.createElement('button'); b.type='button'; b.className='mini-btn'; b.textContent='Edit'; b.setAttribute('aria-label','Edit '+i.title); b.addEventListener('click',()=>i.rec?openRecord('fevents',i.rec):openAct(i.act)); li.querySelector('.bill-side').appendChild(b)}
     return li}
   // Week view (tester feedback): Month or Week, remembered on this phone
@@ -2561,14 +2568,15 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     item:r=>({title:r.name+(r.size?' · size '+r.size:''),
       meta:[r.quantity!=null?r.quantity+(r.quantity===1?' item':' items'):'',r.at_house?'At '+houseName(r.at_house):'',r.bought_on?(r.category==='school_items'||r.category==='uniform'?'Bought/replaced ':'Bought ')+dmy(r.bought_on):'',r.swapped_on?'Swapped '+dmy(r.swapped_on):'',r.notes],
       thumb:r._url||null})});
-  defineList({key:'whohas',table:'who_has',noun:'item someone has',plural:"who's got it",
+  defineList({key:'whohas',table:'who_has',noun:'item someone has',plural:"who's got it",photo:'photo_path',
     fields:[
       {k:'item',label:'What',max:100,req:true,ph:'e.g. Tablet charger',reqMsg:'Say what the item is.'},
       {k:'has_parent',label:'Who has it',type:'select',options:()=>[['p1',nm('p1')],['p2',nm('p2')],['other','Someone else']],def:()=>otherOf(FAM.me)},
       {k:'asked_on',label:'Asked for it on',type:'date'},
       {k:'expected_on',label:'Should be back by',type:'date'},
       {k:'returned_on',label:'Returned on',type:'date'},
-      {k:'notes',label:'Notes',type:'longtext',max:300,ph:'e.g. Needed for school on Monday'}],
+      {k:'notes',label:'Notes',type:'longtext',max:300,ph:'e.g. Needed for school on Monday'},
+      {k:'photo_path',label:'Photo (optional)',type:'photo'}],
     validate:r=>r.asked_on&&r.expected_on&&r.expected_on<r.asked_on?'The "back by" date is before the date it was asked for.':null,
     sort:(a,b)=>((!!a.returned_on)-(!!b.returned_on))||(a.returned_on?(b.returned_on||'').localeCompare(a.returned_on||''):(a.expected_on||'9999').localeCompare(b.expected_on||'9999')),
     item:r=>{const n=r.expected_on?daysTo(r.expected_on):null;
@@ -2581,6 +2589,38 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
           return patchRecord('whohas',r,{returned_on:null})}}}}});
   const BELONG_KEYS=['belong','whohas'];
   const loadBelongings=()=>Promise.all(BELONG_KEYS.map(loadList));
+  // ---------- Child profiles (Nicole's request): photo, birthday and details per child, anyone in the family can edit ----------
+  defineList({key:'kidprof',table:'child_profiles',noun:'profile',plural:'child profiles',photo:'photo_path',bucket:'family-files',
+    nounOf:v=>nm(v.child||CHILD)+"'s profile",
+    fields:[
+      {k:'child',label:'Child',type:'hidden',def:()=>CHILD},
+      {k:'photo_path',label:'Photo',type:'photo'},
+      {k:'birthday',label:'Date of birth',type:'date'},
+      {k:'school',label:'School',max:100,ph:'e.g. Laerskool Roodepoort'},
+      {k:'grade',label:'Grade or class',max:40,ph:'e.g. Grade 3B'},
+      {k:'sizes',label:'Clothing and shoe sizes',max:200,ph:'e.g. Clothes 9-10, shoes 1'},
+      {k:'medical',label:'Allergies and medical',type:'longtext',max:500,ph:'e.g. Allergic to peanuts, asthma pump in school bag'},
+      {k:'doctor',label:'Doctor',max:160,ph:'e.g. Dr Naidoo 011 555 1234'},
+      {k:'notes',label:'Notes',type:'longtext',max:1000,ph:'e.g. Loves horses, scared of the dark'}],
+    validate:r=>{if(!r.child) r.child=CHILD; if(r.birthday&&r.birthday>todayIso()) return 'The date of birth is in the future.'; return null},
+    item:r=>({title:nm(r.child),meta:[r.birthday?'Born '+dmy(r.birthday):'',r.school,r.grade]}),
+    onSaved:saved=>syncKidBirthday(saved)});
+  const kidProf=k=>(RECS.kidprof||[]).find(r=>r.child===k&&(!FAM.id||!r.family_id||r.family_id===FAM.id));
+  const kidAge=k=>{const p=kidProf(k); if(!p||!p.birthday) return null; const b=new Date(p.birthday+'T12:00'), n=new Date(); let a=n.getFullYear()-b.getFullYear(); if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate())) a--; return a};
+  function openKidProfile(k){const p=kidProf(k); openRecord('kidprof',p||null,{preset:p?{}:{child:k}})}
+  // The birthday on a profile goes onto the Calendar and the Birthdays list by itself, every year, with reminders
+  async function syncKidBirthday(p){
+    applyNames();
+    if(!p||!p.birthday) return; const title=nm(p.child)+"'s birthday";
+    const ev=p.birthday_event_id&&RECS.fevents.find(e=>e.id===p.birthday_event_id);
+    if(ev){ if(ev.on_date===p.birthday&&ev.title===title) return;
+      if(USER&&FAM.id){const {data}=await sb.from('family_events').update({on_date:p.birthday,title}).eq('id',ev.id).select().single(); if(data) RECS.fevents=RECS.fevents.map(e=>e.id===ev.id?data:e)} else Object.assign(ev,{on_date:p.birthday,title});
+      refreshCat(); return}
+    const row={kind:'birthday',title,on_date:p.birthday,repeat:'yearly',who:p.child,remind:'week,day',visibility:'family',color:'pink'};
+    if(USER&&FAM.id){const {data,error}=await sb.from('family_events').insert({...row,family_id:FAM.id}).select().single(); if(error){toast('Saved, but the birthday could not be added to the Calendar: '+error.message);return}
+      RECS.fevents.push(data); await sb.from('child_profiles').update({birthday_event_id:data.id}).eq('id',p.id); p.birthday_event_id=data.id}
+    else {const e={...row,id:'x'+Date.now()}; RECS.fevents.push(e); p.birthday_event_id=e.id}
+    toast('Saved. '+title+' is now on the Calendar every year 🎂'); refreshCat()}
   // ---------- Behaviour diary: one colour-coded list of behaviours (green good, orange mild, red serious) + a chart per child ----------
   const BEH_LIST={
     good:['Kind or helpful','Listened well','Shared','Did chores without being asked','Brave','Calmed down by themselves','Good at school','Good sleep','Tried something new'],
@@ -3055,7 +3095,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
 
   // Choosing a child
   function setChild(c){
-    CHILD=c; $$('.kid[data-child]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.child===c)); refreshCat();
+    CHILD=c; $$('.kid[data-child]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.child===c)); const pb=$('#kid-prof-btn'); if(pb) pb.textContent='👤 '+nm(c)+"'s profile"; refreshCat();
   }
 
   // ---------- Money: disagree and proof of payment ----------
@@ -3403,7 +3443,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const kc={}; KIDCOLS.forEach(k=>{kc[k]=f[k]||null});
     Object.assign(FAM,{id:f.id,type:f.family_type,p1:f.p1,p2:f.p2,...kc,kids:f.kids||2,label:f.label||null,cal_name:f.cal_name||null,me:role||FAM.me,code:f.invite_code});
     store.set('checky.household',f.id);
-    applyNames(); await Promise.all([loadActs(),loadNotes(),loadSchedule(),loadSchool(),loadHolidays(),loadBelongings(),loadList('behave'),loadPremium(),loadChanges()]);
+    applyNames(); await Promise.all([loadActs(),loadNotes(),loadSchedule(),loadSchool(),loadHolidays(),loadBelongings(),loadList('behave'),loadList('kidprof'),loadPremium(),loadChanges()]);
     if(CHANNEL) sb.removeChannel(CHANNEL);
     CHANNEL=sb.channel('family-'+f.id)
       .on('postgres_changes',{event:'*',schema:'public',table:'activities',filter:'family_id=eq.'+f.id},()=>loadActs())
@@ -3420,6 +3460,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       .on('postgres_changes',{event:'*',schema:'public',table:'belongings',filter:'family_id=eq.'+f.id},()=>reloadList('belong'))
       .on('postgres_changes',{event:'*',schema:'public',table:'who_has',filter:'family_id=eq.'+f.id},()=>reloadList('whohas'))
       .on('postgres_changes',{event:'*',schema:'public',table:'behaviour_log',filter:'family_id=eq.'+f.id},()=>reloadList('behave'))
+      .on('postgres_changes',{event:'*',schema:'public',table:'child_profiles',filter:'family_id=eq.'+f.id},()=>reloadList('kidprof'))
       .on('postgres_changes',{event:'*',schema:'public',table:'money_entries',filter:'family_id=eq.'+f.id},()=>reloadList('money'))
       .on('postgres_changes',{event:'*',schema:'public',table:'health_records',filter:'family_id=eq.'+f.id},()=>reloadList('health'))
       .on('postgres_changes',{event:'*',schema:'public',table:'documents',filter:'family_id=eq.'+f.id},()=>reloadList('docs'))
