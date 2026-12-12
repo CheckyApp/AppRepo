@@ -403,6 +403,8 @@ dialog::backdrop{background:rgba(5,4,6,.72);backdrop-filter:blur(3px)}
 /* Slide-out menu */
 .topbar .wrap{justify-content:flex-start}
 .home-btn{margin-left:-4px}
+.note-acts .rec-del{margin-left:auto}
+.note-acts .rec-del.armed{background:var(--p-pink);color:#fff}
 .snooze-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
 .snooze-grid .btn{padding-left:6px;padding-right:6px}
 .menu-btn{position:relative;width:46px;height:46px;flex:none;border:0;border-radius:16px;cursor:pointer;display:grid;place-items:center;color:var(--ink);
@@ -1918,7 +1920,9 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(f.type==='select') input='<select id="'+id+'">'+optList(f).map(([ov,ol])=>'<option value="'+esc(ov)+'"'+(String(ov)===v?' selected':'')+'>'+esc(ol)+'</option>').join('')+'</select>';
     else if(f.type==='longtext') input='<textarea id="'+id+'" rows="2"'+mx+ph+'>'+esc(v)+'</textarea>';
     else{const t={number:'number',date:'date',time:'time',tel:'tel',email:'email'}[f.type]||'text';
-      input='<input id="'+id+'" type="'+t+'"'+(t==='number'?' inputmode="decimal" step="any" min="0"':'')+' value="'+esc(t==='time'?v.slice(0,5):v)+'"'+mx+ph+'>'}
+      const sg=typeof f.suggest==='function'?f.suggest():f.suggest;
+      input='<input id="'+id+'" type="'+t+'"'+(t==='number'?' inputmode="decimal" step="any" min="0"':'')+' value="'+esc(t==='time'?v.slice(0,5):v)+'"'+mx+ph+(sg?' list="'+id+'-list" autocomplete="off"':'')+'>'+
+        (sg?'<datalist id="'+id+'-list">'+sg.map(o=>'<option value="'+esc(o)+'"></option>').join('')+'</datalist>':'')}
     return '<div class="field'+(f.wide||f.type==='longtext'?' wide':'')+'" data-k="'+f.k+'"><label for="'+id+'">'+esc(typeof f.label==='function'?f.label():f.label)+'</label>'+input+'</div>';
   }
   function formValues(c){const o={};c.fields.forEach(f=>{const el=$('#rf-'+f.k); if(!el||f.type==='photo') return; if(f.type==='color'){const c=el.querySelector('input:checked'); o[f.k]=c&&c.value?c.value:null; return} if(f.type==='checks'){const a=[...el.querySelectorAll('input:checked')].map(i=>i.value); o[f.k]=f.join?(a.join(',')||null):a; return} let v=el.value.trim(); o[f.k]=v===''?null:f.type==='number'?+v:v});return o}
@@ -1929,14 +1933,18 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     Object.assign(init,opts.preset||{});
     recForm.innerHTML='<h3 id="rec-title">'+esc((rec?'Edit ':'Add ')+(c.nounOf?c.nounOf(init):c.noun))+'</h3><div class="two-col">'+c.fields.map(f=>fieldHtml(f,init[f.k])).join('')+'</div>'+
       '<p class="hint" id="rec-error" role="alert" style="margin:0;color:var(--p-pink-lt)" hidden></p>'+
-      '<div class="note-acts"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="rec-cancel">Cancel</button>'+(rec?'<button class="btn ghost" type="button" id="rec-delete">Remove</button>':'')+'</div>';
+      '<div class="note-acts"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="rec-cancel">Cancel</button>'+(rec?'<button class="btn ghost rec-del" type="button" id="rec-delete">🗑 Remove</button>':'')+'</div>';
     recForm.querySelectorAll('select,input:not([type=file])').forEach(el=>el.addEventListener('change',()=>syncShow(c)));
     recForm.querySelectorAll('input[type=file]').forEach(el=>el.addEventListener('change',()=>{const pv=$('#'+el.id+'-prev'),f=el.files[0]; if(pv&&f){pv.src=URL.createObjectURL(f);pv.hidden=false;pv.alt='Chosen photo'}}));
     $('#rec-cancel').addEventListener('click',()=>recDlg.close());
-    if(rec) $('#rec-delete').addEventListener('click',removeRecord);
+    // Remove sits apart from Save and needs a second tap, so it can't be hit by accident (tester feedback)
+    if(rec){const del=$('#rec-delete'); let armed=0; del.addEventListener('click',()=>{if(Date.now()-armed<5000){armed=0; removeRecord(); return}
+      armed=Date.now(); del.textContent='Tap again to remove'; del.classList.add('armed'); setTimeout(()=>{if(armed&&Date.now()-armed>=4900){armed=0; del.textContent='🗑 Remove'; del.classList.remove('armed')}},5000)})}
     syncShow(c); recDlg.showModal();
     const ff=opts.focus||(c.fields.find(f=>!f.showIf&&!['select','photo','hidden','color','checks'].includes(f.type))||c.fields.find(f=>f.showIf&&f.showIf(formValues(c))&&!['select','photo','hidden','color','checks'].includes(f.type))||{}).k; const fe=ff&&$('#rf-'+ff); if(fe) fe.focus();
   }
+  // Delete straight from the list (with Undo), e.g. example entries (tester feedback)
+  function quickRemove(k,rec){recCtx={k,rec,preset:{}}; removeRecord()}
   async function removeRecord(){
     const {k,rec}=recCtx, c=LISTDEF[k];
     if(c.strict&&!isMine(rec)){toast("You can't remove the other parent's entry. Use Disagree instead.",4000);return}
@@ -1985,10 +1993,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       else if(rec) row[c.photo]=rec[c.photo];
     }
     if(rec&&c.strict&&needsApproval()&&c.photo&&row[c.photo]!==rec[c.photo]){pendingDates=pendingDates||{}; pendingDates[c.photo]=row[c.photo]; row[c.photo]=rec[c.photo]; oldPhoto=null}
-    let saved={...(rec||{}),...row,id:rec?rec.id:'x'+Date.now(),...(!rec&&c.perChild?{child:CHILD}:{})};
+    let saved={...(rec||{}),...row,id:rec?rec.id:'x'+Date.now(),...(!rec&&c.perChild&&!c.multiKid?{child:CHILD}:{})};
     if(localUrl) saved._url=localUrl; else if(c.photo&&!row[c.photo]) saved._url=null;
     if(USER&&(FAM.id||c.private)){
-      const res=rec?await sb.from(c.table).update(row).eq('id',rec.id).select().single():await sb.from(c.table).insert({...row,...(c.private&&!c.scopeFamily?{}:FAM.id?{family_id:FAM.id}:{}),...(c.perChild?{child:CHILD}:{})}).select().single();
+      const res=rec?await sb.from(c.table).update(row).eq('id',rec.id).select().single():await sb.from(c.table).insert({...row,...(c.private&&!c.scopeFamily?{}:FAM.id?{family_id:FAM.id}:{}),...(c.perChild&&!c.multiKid?{child:CHILD}:{})}).select().single();
       if(res.error) return fail('Could not save: '+res.error.message);
       saved=res.data;
       if(c.photo){ if(oldPhoto&&oldPhoto!==saved[c.photo]) sb.storage.from((c.bucket||'trip-photos')).remove([oldPhoto]); await signPhotos(k,[saved]) }
@@ -2016,7 +2024,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     const c=LISTDEF[k], sec=document.createElement('section'); sec.className='panel chrome'; sec.setAttribute('aria-labelledby',id); if(wide) sec.style.gridColumn='1/-1';
     sec.innerHTML='<div class="panel-head"><h3 id="'+id+'">'+esc(title)+'</h3><button type="button" class="btn small">'+esc(add)+'</button></div>'+(hint?'<p class="hint" style="margin:0">'+hint+'</p>':'')+'<ul class="list"></ul>';
     sec.querySelector('.panel-head .btn').addEventListener('click',()=>openRecord(k,null,{preset:preset||{}}));
-    const ul=sec.querySelector('ul'), rows=RECS[k].filter(r=>!c.scopeFamily||!r.family_id||!FAM.id||r.family_id===FAM.id).filter(r=>!c.perChild||(r.child||'c1')===CHILD).filter(filter||(()=>true)).sort(c.sort||(()=>0));
+    const ul=sec.querySelector('ul'), rows=RECS[k].filter(r=>!c.scopeFamily||!r.family_id||!FAM.id||r.family_id===FAM.id).filter(r=>!c.perChild||(c.multiKid?String(r.child||'c1').split(',').includes(CHILD):(r.child||'c1')===CHILD)).filter(filter||(()=>true)).sort(c.sort||(()=>0));
     if(!rows.length) ul.innerHTML='<li class="empty">'+esc(empty)+'</li>';
     rows.forEach(r=>{
       const it=c.item(r), li=document.createElement('li'); li.className='bill-li';
@@ -2032,7 +2040,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       if(it.thumb){const tb=li.querySelector('.thumb');tb.querySelector('img').src=it.thumb;tb.setAttribute('aria-label','Open photo: '+it.title);tb.addEventListener('click',()=>showPhoto(it.thumb,it.title))}
       if(it.check){const cb=li.querySelector('.check'); cb.checked=!!it.check.on; cb.setAttribute('aria-label',it.check.label||it.title); cb.addEventListener('change',e=>{e.stopPropagation(); it.check.fn(cb.checked)})}
       const side=li.querySelector('.bill-side');
-      [...(it.buttons||[]),...(it.noEdit?[]:[{label:'Edit',fn:()=>openRecord(k,r)}])].forEach(bd=>{const b=document.createElement('button');b.type='button';b.className='mini-btn';b.textContent=bd.label;b.setAttribute('aria-label',bd.label+': '+it.title);b.addEventListener('click',bd.fn);side.appendChild(b)});
+      [...(it.buttons||[]),...(it.noEdit?[]:[{label:'Edit',fn:()=>openRecord(k,r)}]),...(c.quickDelete&&!it.noEdit?[{label:'🗑 Delete',fn:()=>quickRemove(k,r)}]:[])].forEach(bd=>{const b=document.createElement('button');b.type='button';b.className='mini-btn';b.textContent=bd.label;b.setAttribute('aria-label',bd.label+': '+it.title);b.addEventListener('click',bd.fn);side.appendChild(b)});
       ul.appendChild(li);
     });
     return sec;
@@ -2155,13 +2163,13 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     fields:[
       {k:'kind',label:'Type',type:'select',options:Object.entries(TERM_KIND),def:'term'},
       {k:'title',label:'Name',max:80,req:true,ph:'e.g. Term 1, Public holiday, Sports day',reqMsg:'Give it a name.'},
-      {k:'from_date',label:'From',type:'date',req:true,reqMsg:'Choose the date.'},
+      {k:'from_date',label:'From (day, month and year)',type:'date',req:true,reqMsg:'Choose the date.'},
       {k:'to_date',label:'Until (leave empty for one day)',type:'date'},
       {k:'out_at',label:'School comes out at',type:'time',showIf:v=>v.kind==='half_day'},
       {k:'notes',label:'Notes',type:'longtext',max:200}],
     validate:r=>r.to_date&&r.to_date<r.from_date?'The end date is before the start date.':r.kind==='half_day'&&!r.out_at?'Choose the time school comes out.':null,
     sort:(a,b)=>a.from_date.localeCompare(b.from_date),
-    item:r=>({title:r.title,meta:[TERM_KIND[r.kind],rangeText(r.from_date,r.to_date||r.from_date),r.out_at?'Out at '+t5(r.out_at):'',r.notes],done:(r.to_date||r.from_date)<todayIso(),
+    item:r=>({title:r.title+' '+String(r.from_date).slice(0,4),meta:[TERM_KIND[r.kind],r.to_date&&r.to_date!==r.from_date?dmy(r.from_date)+' – '+dmy(r.to_date):dmy(r.from_date),r.out_at?'Out at '+t5(r.out_at):'',r.notes],done:(r.to_date||r.from_date)<todayIso(),
       pill:r.kind==='term'?['ok','Term']:r.kind==='closed'?['later','No school']:['due','Early out']}),
     onSaved:()=>loadPickups(),onRemoved:()=>loadPickups()});
   // Change who fetches: saved through the server so the other parent can approve it
@@ -2330,7 +2338,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     ACTS.filter(a=>onDate(a,dt)).forEach(a=>out.push({c:'p',col:a.color,time:a.start||'',title:a.name,sub:'Activity · '+whoNames(a.who),act:a}));
     RECS.events.forEach(r=>{if(r.on_date===d) out.push({c:'y',time:t5(r.at_time),title:r.title,sub:'School · '+nm(r.child||'c1')})});
     RECS.exams.forEach(r=>{if(r.on_date===d) out.push({c:'o',time:t5(r.starts),title:'Exam: '+r.subject,sub:nm(r.child||'c1')})});
-    RECS.terms.forEach(r=>{if(r.kind!=='term'&&inRange(d,r.from_date,r.to_date)) out.push({c:'y',time:r.out_at?t5(r.out_at):'',title:r.title,sub:TERM_KIND[r.kind]})});
+    RECS.terms.forEach(r=>{if(r.kind!=='term'&&inRange(d,r.from_date,r.to_date)) out.push({c:'y',time:r.out_at?t5(r.out_at):'',title:r.title,sub:TERM_KIND[r.kind]});
+      if(r.kind==='term'){if(d===r.from_date) out.push({c:'y',time:'',title:'🏫 '+r.title+' starts',sub:'School term'}); else if(r.to_date&&d===r.to_date) out.push({c:'y',time:'',title:'🏫 '+r.title+' ends',sub:'School term'})}});
     RECS.trips.forEach(r=>{if(inRange(d,r.trip_date,r.end_date)) out.push({c:'b',time:'',title:'Trip: '+r.place,sub:'Holiday'})});
     return out.sort((x,y)=>(x.time||'99').localeCompare(y.time||'99'));
   }
@@ -2491,6 +2500,11 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     validate:r=>r.end_date&&r.end_date<r.trip_date?'The end date is before the start date.':null,
     sort:(a,b)=>(b.trip_date||'').localeCompare(a.trip_date||''),
     item:r=>({title:r.place,meta:[rangeText(r.trip_date,r.end_date||r.trip_date),r.with_who?'With '+r.with_who:'',r.experience],thumb:r._url||null})});
+  // Lucinda: record a holiday or trip for both children at once
+  const kidField=()=>({k:'child',label:'For (tick all that apply)',type:'checks',join:true,options:()=>KIDS().map(k=>[k,nm(k)]),def:()=>[CHILD]});
+  ['holidays','trips'].forEach(k=>{const c=LISTDEF[k]; c.multiKid=true; c.fields.unshift(kidField()); const v0=c.validate;
+    c.validate=r=>{if(KIDS().length>1&&!r.child) return 'Tick at least one child.'; if(!r.child) r.child=CHILD; return v0?v0(r):null};
+    const i0=c.item; c.item=r=>{const it=i0(r); if(String(r.child||'').includes(',')) it.meta=[kidsText(r.child),...(it.meta||[])]; return it}});
   const HOLIDAY_KEYS=['holidays','trips'];
   const loadHolidays=()=>Promise.all(HOLIDAY_KEYS.map(loadList));
   function lastTime(occ){const r=RECS.holidays.filter(x=>x.occasion===occ).sort((a,b)=>b.year-a.year)[0];return r?'Last recorded: '+r.year+', with '+esc((WITH[r.parent]||(()=>''))()):''}
@@ -2629,6 +2643,8 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     sec.querySelectorAll('[data-span]').forEach(b=>b.addEventListener('click',()=>{BEH_SPAN=+b.dataset.span; BEH_DAY=null; refreshCat()}));
     sec.querySelectorAll('.beh-bar').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset; BEH_DAY=BEH_DAY&&BEH_DAY.kid===d.kid&&BEH_DAY.from===d.from?null:{kid:d.kid,from:d.from,to:d.to,long:d.long}; refreshCat()}));
     const filt=BEH_DAY?(r=>String(r.child||'').split(',').includes(BEH_DAY.kid)&&r.log_date>=BEH_DAY.from&&r.log_date<=BEH_DAY.to):null;
+    // Each child gets their own diary (tester feedback); a tapped bar filters that child's diary
+    if(!BEH_DAY&&KIDS().length>1){wrap.append(sec); KIDS().forEach(k=>wrap.append(listPanel('behave',{id:'h-behlist-'+k,title:'Diary: '+nm(k),add:'Add',empty:'Nothing written for '+nm(k)+' yet. Tap Add after a good moment or a hard one.',wide:true,filter:r=>String(r.child||'').split(',').includes(k),preset:{child:k,log_date:todayIso()}}))); body.append(head,wrap); return}
     const list=listPanel('behave',{id:'h-behlist',title:BEH_DAY?'Diary: '+nm(BEH_DAY.kid)+', '+BEH_DAY.long:'Diary',add:'Add',empty:BEH_DAY?'Nothing written for this day.':'Nothing written yet. Tap Add after a good moment or a hard one.',wide:true,filter:filt,preset:{log_date:BEH_DAY&&BEH_DAY.from===BEH_DAY.to?BEH_DAY.from:todayIso()}});
     if(BEH_DAY){const p=document.createElement('p'); p.className='hint'; p.style.margin='0 0 8px'; p.innerHTML='<button type="button" class="mini-btn" id="beh-all">Show all days</button>'; const hd=list.querySelector('.panel-head'); if(hd) hd.after(p); p.querySelector('#beh-all').addEventListener('click',()=>{BEH_DAY=null; refreshCat()})}
     wrap.append(sec,list); body.append(head,wrap);
@@ -2654,7 +2670,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
 
   // Money
   const MONEY_KIND={expense:'Expense',recurring:'Recurring expense',owed:'Money owed',paid:'Payment made'};
-  defineList({key:'money',table:'money_entries',noun:'money entry',plural:'money',photo:'file_path',bucket:'family-files',perChild:true,extraFiles:['proof_path','dispute_proof_path'],strict:true,
+  defineList({key:'money',table:'money_entries',noun:'money entry',plural:'money',photo:'file_path',bucket:'family-files',perChild:true,quickDelete:true,extraFiles:['proof_path','dispute_proof_path'],strict:true,
     fields:[
       {k:'kind',label:'Type',type:'select',options:Object.entries(MONEY_KIND),def:'expense'},
       {k:'description',label:'What for',max:120,req:true,ph:'e.g. School shoes',reqMsg:'Say what the money is for.'},
@@ -2729,7 +2745,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
   const SPEND_CATS=['Groceries','Household','School','Clothes','Medical','Transport','Fuel','Eating out','Kids activities','Gifts','Pets'];
   const spendCat=r=>r.category==='__other'?(r.category_custom||'Other'):(r.category||'Other');
   const randFmt=v=>'R '+Number(v||0).toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2});
-  defineList({key:'spend',table:'personal_spending',noun:'slip',plural:'slips',private:true,photo:'file_path',bucket:'personal-files',
+  defineList({key:'spend',table:'personal_spending',noun:'slip',plural:'slips',private:true,quickDelete:true,photo:'file_path',bucket:'personal-files',
     fields:[
       {k:'file_path',label:'Slip (take a photo, or choose a photo or PDF)',type:'photo',pdf:true},
       {k:'spent_on',label:'Date',type:'date',req:true,def:()=>todayIso(),reqMsg:'Choose the date.'},
@@ -2886,6 +2902,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       meta:[r.rainbow_on?RAINBOW+' on '+dmy(r.rainbow_on)+'. RIP 💛':'',!petMine(r)?'👥 Shared with you':r.family_id?'👥 Shared with '+shareWho():'🔒 Only you',[r.species,r.breed].filter(Boolean).join(', '),r.sex,r.birthday?dmy(r.birthday)+(ageText(r.birthday,r.rainbow_on)?' ('+(r.rainbow_on?'lived ':'')+ageText(r.birthday,r.rainbow_on)+')':''):'',r.colour,r.microchip?'Microchip '+r.microchip:'',r.notes]})});
 
   // One list for everything else about a pet. Which boxes show depends on the type of entry.
+  const PET_DOC_TYPES=['Vaccination card','Adoption or purchase papers','Microchip certificate','Pedigree papers','Insurance policy','Vet report','Medical history','Licence or registration','Travel papers'];
   const PETKIND={vet:'Vet',vaccine:'Vaccination',treatment:'Deworming, tick and flea, medication',food:'Food',weight:'Weight',grooming:'Grooming',insurance:'Insurance',cost:'Vet bill or cost',sitter:'Sitter or kennel',document:'Document'};
   const PETNOUN={vet:'vet',vaccine:'vaccination',treatment:'treatment',food:'food',weight:'weight',grooming:'grooming appointment',insurance:'insurance',cost:'cost',sitter:'sitter or kennel',document:'document'};
   const PETF={
@@ -2898,7 +2915,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     insurance:{title:'Insurer',dose:'Policy number',amount:'Monthly premium (R)',phone:'Phone number',next_due:'Renewal date',notes:'Notes'},
     cost:{title:'What for',on_date:'Date',amount:'Amount (R)',provider:'Paid to',notes:'Notes',file_path:'Invoice or slip (photo or PDF)'},
     sitter:{subtype:'Type',title:'Name',phone:'Phone number',provider:'Address',amount:'Rate (R)',notes:'Notes for the sitter'},
-    document:{title:'Document',on_date:'Date',notes:'Notes',file_path:'Upload (photo or PDF)'}};
+    document:{provider:'Type of document (choose or type your own)',title:'Name',on_date:'Date',notes:'Notes',file_path:'Upload (photo or PDF)'}};
   const PETREQ={vet:['title'],vaccine:['title','on_date'],treatment:['subtype'],food:['title'],weight:['on_date','weight_kg'],grooming:['on_date'],insurance:['title'],cost:['title','amount'],sitter:['title'],document:['title']};
   const PETPH={vet:{title:'e.g. Paws Vet Clinic'},vaccine:{title:'e.g. Rabies, 5-in-1'},treatment:{title:'e.g. Bravecto',dose:'e.g. 1 tablet'},food:{title:'e.g. Royal Canin Adult 8 kg',dose:'e.g. 1 cup, twice a day'},
     insurance:{title:'e.g. dotsure.co.za',dose:'e.g. 12345678'},cost:{title:'e.g. Vet visit, ear infection'},sitter:{title:'e.g. Thandi'},document:{title:'e.g. Vaccination card'}};
@@ -2916,7 +2933,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       pf('subtype','select',{options:()=>SUBS[curKind()]||[['','—']],def:()=>(SUBS[curKind()]||[['']])[0][0]}),
       pf('title','text',{max:120}),
       pf('dose','text',{max:120}),
-      pf('provider','text',{max:160}),
+      pf('provider','text',{max:160,suggest:()=>curKind()==='document'?PET_DOC_TYPES:null}),
       pf('phone','tel',{max:30}),
       pf('on_date','date'),
       pf('repeat_weeks','number'),
@@ -2952,7 +2969,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
         case 'insurance': return {title:r.title,pill:dueInfo(r.next_due),meta:[r.dose?'Policy '+r.dose:'',r.amount!=null?R(r.amount)+' a month':'',r.notes],links:tel};
         case 'cost': return {title:r.title,pill:['later',R(r.amount)],meta:[r.on_date?dmy(r.on_date):'',r.provider,r.notes]};
         case 'sitter': return {title:r.title,meta:[subName(r),r.provider,r.amount!=null?'Rate '+R(r.amount):'',r.notes],links:tel};
-        default: return {title:r.title,meta:[r.on_date?dmy(r.on_date):'',r.notes]};
+        default: return {title:r.title,meta:[r.kind==='document'?r.provider:'',r.on_date?dmy(r.on_date):'',r.notes]};
       }}});
   const petDue=days=>RECS.petrec.filter(r=>r.next_due&&!petGone(r.pet_id)&&daysTo(r.next_due)<=days).sort((a,b)=>a.next_due.localeCompare(b.next_due));
   const dueLabel=r=>petName(r.pet_id)+': '+(r.kind==='treatment'?subName(r)+(r.title?' ('+r.title+')':''):r.kind==='grooming'?'Grooming':r.kind==='insurance'?'Insurance renewal':r.title||PETKIND[r.kind]);
