@@ -414,6 +414,7 @@ dialog::backdrop{background:rgba(5,4,6,.72);backdrop-filter:blur(3px)}
 /* Slide-out menu */
 .topbar .wrap{justify-content:flex-start}
 .home-btn{margin-left:-4px}
+.sa-terms{margin-top:10px;width:100%;white-space:normal}
 .search-res{max-height:55vh;overflow:auto;margin-top:6px}
 .search-res .sr-btn{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:8px 4px;cursor:pointer}
 .search-res .sr-btn small{display:block;color:var(--ink-soft);font-size:.82rem}
@@ -2223,6 +2224,23 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       loadPickups(); return true;
     },
     item:r=>({title:''})});
+  // School terms (Rozanne: school closed 9 Dec but pickups still showed). With term dates added,
+  // school pickups and their reminders stop during school holidays. One tap adds the national public-school terms.
+  const SA_TERMS=[['Term 4','2026-10-13','2026-12-09'],['Term 1','2027-01-13','2027-03-19'],['Term 2','2027-04-06','2027-06-25'],['Term 3','2027-07-20','2027-10-01'],['Term 4','2027-10-11','2027-12-08']];
+  function termsPanel(){
+    const t=todayIso(), terms=RECS.terms.filter(r=>r.kind==='term'), inTerm=terms.some(r=>t>=r.from_date&&t<=(r.to_date||r.from_date)), next=terms.filter(r=>r.from_date>t).sort((a,b)=>a.from_date.localeCompare(b.from_date))[0];
+    const pnl=listPanel('terms',{id:'h-terms',title:'Terms & holidays',add:'Add',hint:terms.length?(inTerm?'School is in. Pickups run on school days.':'🏖️ School holiday now'+(next?': school starts again on '+dmy(next.from_date)+'.':'.')+' School pickups are paused.'):null,
+      empty:'No term dates yet. Add them once and school pickups and their reminders stop during holidays.'});
+    const missing=SA_TERMS.filter(([n,a])=>!terms.some(r=>r.from_date===a));
+    if(missing.length){const b=document.createElement('button'); b.type='button'; b.className='btn ghost sa-terms'; b.textContent='🇿🇦 Add the public school terms (2026–2027)';
+      const h=document.createElement('p'); h.className='hint'; h.style.margin='6px 0 0'; h.textContent='The national calendar for public schools. Private schools set their own dates, so check with your school. You can edit any date afterwards.';
+      b.addEventListener('click',()=>addSaTerms(missing)); pnl.append(b,h)}
+    return pnl}
+  async function addSaTerms(rows){
+    const recs=rows.map(([title,from_date,to_date])=>({kind:'term',title,from_date,to_date,notes:'Public school calendar'}));
+    if(USER&&FAM.id){const {data,error}=await sb.from('school_terms').insert(recs.map(r=>({...r,family_id:FAM.id}))).select(); if(error){toast('Could not add the terms: '+error.message);return} RECS.terms.push(...(data||[]))}
+    else recs.forEach((r,i)=>RECS.terms.push({...r,id:'x'+Date.now()+i}));
+    toast('Added '+recs.length+' school terms. School pickups now pause during holidays.'); refreshCat(); if(typeof loadPickups==='function') loadPickups()}
   var PICK=[], PLANS=[], PICKME=[], PICKLEAD=30;
   async function loadPickups(){
     if(!USER||!sb) return;
@@ -2495,7 +2513,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
       pickupPanel(),
       stimesPanel(),
       listPanel('exams',{id:'h-exams',title:'Exams · '+nm(CHILD),add:'Add',empty:'No exams yet. Add the exam timetable, with the pickup time if they come out early.'}),
-      listPanel('terms',{id:'h-terms',title:'Terms & holidays',add:'Add',empty:'No term dates yet. Add them once and pickup reminders stop during holidays.'}),
+      termsPanel(),
       listPanel('work',{id:'h-work',title:'Assignments & tests',add:'Add',empty:'No assignments or tests yet. Add one with its due date; add the mark when it comes back.',wide:true,hint:avg!=null?'Average of '+marked.length+' marked: '+avg+'%':''}),
       listPanel('events',{id:'h-sevents',title:'School Calendar',add:'Add',empty:'No school dates yet. Add parent evenings, sports days and school closures.'}),
       listPanel('reading',{id:'h-read',title:'Reading',add:'Add',empty:'No reading recorded yet.'}),
