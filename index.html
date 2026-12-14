@@ -168,13 +168,16 @@ input::placeholder,textarea::placeholder{color:#7D756D}
 .kid{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;background:none;border:0;color:var(--ink-soft);cursor:pointer;font-weight:700;width:76px;-webkit-tap-highlight-color:transparent}
 .kid>span:last-child{font-size:.9rem;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kid[aria-pressed="true"]{color:var(--ink)}
-.kid .av{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-size:1.7rem;transition:box-shadow .15s;
+.kid .av{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-family:var(--display);font-size:1.7rem;transition:box-shadow .15s;position:relative;overflow:hidden;flex:none;
   background:linear-gradient(var(--deg),var(--p-blue-lt),var(--p-blue) 50%,var(--p-pink));color:var(--ink-dark)}
 .kid[aria-pressed="true"] .av{box-shadow:0 0 0 3px var(--bg,#08070a),0 0 0 6px var(--p-yellow)}
 .kid:focus{outline:none}
 .kid:focus-visible .av{outline:2px dashed var(--p-yellow);outline-offset:8px}
 @media (max-width:400px){.topbar .mb-word{display:none}}
-.kid .av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.kid .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pp-box{width:150px;height:150px;border-radius:28px;overflow:hidden;position:relative;margin:6px 0 8px;touch-action:none;cursor:grab;background:var(--row-hi);box-shadow:inset 0 0 0 1px var(--line)}
+.pp-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
+.pp-row{display:flex;align-items:center;gap:10px}.pp-row input[type=range]{flex:1}
 .kids .kid-prof-btn{align-self:center;margin-left:4px}
 .kid.locked{color:var(--ink-soft)}
 .kid.locked .av{background:linear-gradient(var(--deg),#5A5560,#2E2A34)}
@@ -220,9 +223,9 @@ input::placeholder,textarea::placeholder{color:#7D756D}
 .two-col .field.wide{grid-column:1/-1}
 .rec-links a{color:var(--p-blue-lt);font-weight:700}
 .field textarea{min-height:64px}
-.photo-pick{display:grid;gap:8px}
+.photo-pick{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
 .photo-prev{width:100%;max-height:220px;object-fit:cover;border-radius:16px}
-.photo-pick input[type=file]{padding:10px;border-radius:14px;border:1px dashed var(--line);background:var(--field);color:var(--ink-soft)}
+.photo-pick input[type=file]{max-width:100%;box-sizing:border-box;padding:10px;border-radius:14px;border:1px dashed var(--line);background:var(--field);color:var(--ink-soft)}
 .thumb{flex:none;width:64px;height:64px;padding:0;border:0;border-radius:14px;overflow:hidden;cursor:pointer;background:var(--row-lo)}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .file-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -1297,7 +1300,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     if(!KIDS().includes(CHILD)) CHILD='c1';
     const row=$('#kids-row'); if(row){ row.innerHTML=''; KIDS().forEach(k=>{const b=document.createElement('button'); b.type='button'; b.className='kid'; b.dataset.child=k; b.setAttribute('aria-pressed',k===CHILD);
       b.innerHTML='<span class="av"></span><span></span>'; const pr=typeof kidProf==='function'&&kidProf(k);
-      if(pr&&pr._url){const im=document.createElement('img'); im.src=pr._url; im.alt=''; b.querySelector('.av').appendChild(im)} else b.querySelector('.av').textContent=(nm(k)||'?').trim().charAt(0).toUpperCase();
+      if(pr&&pr._url){const im=document.createElement('img'); im.src=pr._url; im.alt=''; placePhoto(im,pr.photo_pos); b.querySelector('.av').appendChild(im)} else b.querySelector('.av').textContent=(nm(k)||'?').trim().charAt(0).toUpperCase();
       b.lastChild.textContent=nm(k); b.setAttribute('aria-label',nm(k)+' (press and hold for the profile)');
       let lp=null, held=false; b.addEventListener('pointerdown',()=>{held=false; clearTimeout(lp); lp=setTimeout(()=>{held=true; setChild(k); openKidProfile(k)},600)});
       ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>clearTimeout(lp))); b.addEventListener('contextmenu',e=>e.preventDefault());
@@ -2618,6 +2621,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     fields:[
       {k:'child',label:'Child',type:'hidden',def:()=>CHILD},
       {k:'photo_path',label:'Photo',type:'photo'},
+      {k:'photo_pos',label:'',type:'hidden'},
       {k:'birthday',label:'Date of birth',type:'date'},
       {k:'school',label:'School',max:100,ph:'e.g. Laerskool Roodepoort'},
       {k:'grade',label:'Grade or class',max:40,ph:'e.g. Grade 3B'},
@@ -2630,7 +2634,24 @@ dialog.drawer[open]{display:flex;flex-direction:column;gap:2px;animation:slideIn
     onSaved:saved=>syncKidBirthday(saved)});
   const kidProf=k=>(RECS.kidprof||[]).find(r=>r.child===k&&(!FAM.id||!r.family_id||r.family_id===FAM.id));
   const kidAge=k=>{const p=kidProf(k); if(!p||!p.birthday) return null; const b=new Date(p.birthday+'T12:00'), n=new Date(); let a=n.getFullYear()-b.getFullYear(); if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate())) a--; return a};
-  function openKidProfile(k){const p=kidProf(k); openRecord('kidprof',p||null,{preset:p?{}:{child:k}})}
+  // Photo position (Rozanne: let me move and zoom the photo): "x,y,zoom" with x and y in %
+  function posOf(s){const m=String(s||'').split(','); return {x:m[0]===''||m[0]==null||isNaN(+m[0])?50:+m[0],y:m[1]==null||isNaN(+m[1])?50:+m[1],z:+m[2]||1}}
+  function placePhoto(img,s){const p=posOf(s); img.style.objectPosition=p.x+'% '+p.y+'%'; img.style.transformOrigin=p.x+'% '+p.y+'%'; img.style.transform='scale('+p.z+')'}
+  function openKidProfile(k){const p=kidProf(k); openRecord('kidprof',p||null,{preset:p?{}:{child:k}}); photoAdjuster(p)}
+  function photoAdjuster(p){
+    const fld=document.querySelector('#rec-dialog [data-k="photo_path"]'), hid=$('#rf-photo_pos'); if(!fld||!hid) return;
+    const wrap=document.createElement('div'); wrap.className='field wide';
+    wrap.innerHTML='<label>Move and zoom the photo</label><p class="hint" style="margin:0">Drag the photo to move it. Use the slider to zoom in.</p><div class="pp-box" id="pp-box"><img alt=""></div><div class="pp-row"><span aria-hidden="true">➖</span><input type="range" id="pp-zoom" min="1" max="3" step="0.05" aria-label="Zoom"><span aria-hidden="true">➕</span><button type="button" class="mini-btn" id="pp-reset">Reset</button></div>';
+    fld.after(wrap); const box=wrap.querySelector('#pp-box'), img=box.querySelector('img'), zoom=wrap.querySelector('#pp-zoom');
+    let pos=posOf(hid.value); const show=()=>{hid.value=Math.round(pos.x)+','+Math.round(pos.y)+','+(+pos.z).toFixed(2); placePhoto(img,hid.value); zoom.value=pos.z};
+    const setSrc=src=>{if(src){img.src=src; wrap.hidden=false} else wrap.hidden=true};
+    setSrc(p&&p._url); show();
+    const fin=fld.querySelector('input[type=file]'); if(fin) fin.addEventListener('change',()=>{const f=fin.files&&fin.files[0]; if(!f) return; pos={x:50,y:50,z:1}; show(); const r=new FileReader(); r.onload=()=>setSrc(r.result); r.readAsDataURL(f)});
+    let drag=null; box.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,px:pos.x,py:pos.y}; box.setPointerCapture(e.pointerId)});
+    box.addEventListener('pointermove',e=>{if(!drag) return; const k=100/(box.clientWidth*pos.z); pos.x=Math.min(100,Math.max(0,drag.px-(e.clientX-drag.x)*k)); pos.y=Math.min(100,Math.max(0,drag.py-(e.clientY-drag.y)*k)); show()});
+    ['pointerup','pointercancel'].forEach(ev=>box.addEventListener(ev,()=>drag=null));
+    zoom.addEventListener('input',()=>{pos.z=+zoom.value; show()});
+    wrap.querySelector('#pp-reset').addEventListener('click',()=>{pos={x:50,y:50,z:1}; show()})}
   // The birthday on a profile goes onto the Calendar and the Birthdays list by itself, every year, with reminders
   async function syncKidBirthday(p){
     applyNames();
